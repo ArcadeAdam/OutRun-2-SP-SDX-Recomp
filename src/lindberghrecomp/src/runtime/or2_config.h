@@ -14,7 +14,7 @@ typedef struct {
  int lens[3];
  int chrono[3]; /* retain PB, ghost opacity, split notices */
 } ORSettings;
-enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL};
+enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,LINK};
 static const int widths[]={1280,1600,1920,2560,3200,3840,2560,3440,3840,3840,5120};
 static const int heights[]={720,900,1080,1440,1800,2160,1080,1440,1600,1080,1440};
 enum {RES_COUNT=sizeof widths/sizeof *widths};
@@ -60,6 +60,9 @@ int arcade_timer(int ticks){
 }
 static int pending(void){return arcade_free!=current.freeplay||bootRegion!=current.region||bootDisplay!=current.display||activeRes!=current.resolution||activeReflection!=current.reflect;}
 static char cfg[MAX_PATH+80];
+static LinkConfig currentLink,draftLink;
+static LinkAdapter linkAds[LINK_ADAPTER_MAX];
+static int linkAdCount;
 int or2_w=3840,or2_h=2160,or2_display_w=3840,or2_display_h=2160,or2_af=16;
 float or2_bloom=1,or2_sun=1;
 static int valid_settings(const ORSettings *o){
@@ -87,7 +90,7 @@ static int valid_settings(const ORSettings *o){
 }
 static void or2_params(void){
  extern void or2_mix_levels(int,int,int,int);
- or2_mix_levels(split_id==2?0:current.music,split_id?current.motor*7/10:current.motor,split_id?current.effects/2:current.effects,split_id?current.voices/2:current.voices);
+ or2_mix_levels(SPLIT_LOCAL&&split_id==2?0:current.music,SPLIT_LOCAL?current.motor*7/10:current.motor,SPLIT_LOCAL?current.effects/2:current.effects,SPLIT_LOCAL?current.voices/2:current.voices);
  fprintf(stderr,"[arcade] free %d level %d seconds %+d region %d auto %d stick %d keyboard %d display %d mix %d/%d/%d\n",
  current.freeplay,current.level,current.bonus,current.region,current.autoskip,current.sensitivity,current.ramp,current.display,current.music,current.motor,current.effects);
  or2_bloom=current.bloom*.1f;or2_sun=current.sun*.1f;or2_af=1<<current.af;
@@ -100,6 +103,7 @@ void or2_load(void){
  char *last=strrchr(exe,'\\');if(last)*last=0;
  snprintf(cfg,sizeof cfg,"%s\\..\\%s",exe,getenv("OR2_PROBE")&&getenv("OR2_QA_CFG")?"qaMenu\\test.ini":"OutRun.ini");
  split_open();radioScan();current=defaults;
+ link_load(cfg,&currentLink);draftLink=currentLink;linkAdCount=link_list_adapters(linkAds,LINK_ADAPTER_MAX);
  FILE *f=fopen(cfg,"r");
  portable_profile_invalid=!f;
  if(f){
@@ -170,7 +174,8 @@ void or2_load(void){
  arcade_free=current.freeplay;arcade_level=current.level;bootRegion=current.region;bootDisplay=current.display;
  char code[2]={(char)('0'+bootRegion),0};
  _putenv_s("LINDBERGH_REGION",code);_putenv_s("LINDBERGH_COUNTRY",code);
- activeRes=current.resolution;or2_w=widths[activeRes];or2_h=heights[activeRes];activeReflection=current.reflect;or2_cube=128<<activeReflection;if(split_id){arcade_free=1;activeRes=getenv("OR2_PROBE")&&!getenv("OR2_FULL")?0:9;or2_w=widths[activeRes];or2_h=heights[activeRes];if(split_vertical){or2_w=1920;or2_h=2160;}}
+ activeRes=current.resolution;or2_w=widths[activeRes];or2_h=heights[activeRes];activeReflection=current.reflect;or2_cube=128<<activeReflection;if(SPLIT_LOCAL){arcade_free=1;activeRes=getenv("OR2_PROBE")&&!getenv("OR2_FULL")?0:9;or2_w=widths[activeRes];or2_h=heights[activeRes];if(split_vertical){or2_w=1920;or2_h=2160;}}
+ if(lan_link)arcade_free=1;
  or2_params();
 }
 static int commit_settings(void){
@@ -194,6 +199,7 @@ static int commit_settings(void){
  fprintf(f,"frame_rate=%d\n",draft.refresh?120:60);
  int ok=!ferror(f);if(fclose(f)!=0)ok=0;
  if(!ok||!MoveFileExA(temp,cfg,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){DeleteFileA(temp);return 0;}
+ {LinkConfig keep;link_load(cfg,&keep);link_save(cfg,&keep);}
  current=draft;or2_params();
  if(pair){
   LONG h=current.force|(current.vibration<<4);

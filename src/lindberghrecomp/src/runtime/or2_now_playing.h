@@ -15,7 +15,7 @@ static int make_track_card(int id,int splitCard){
  wchar_t *suffix=wcsstr(name,L"  /  ");if(suffix)*suffix=0;
  swprintf(line,80,L"COAST RADIO    /    %02d%ls",id+1,suffix?L"    /    ORIGINAL":L"");
  if(id>=15)swprintf(line,80,L"CUSTOM RADIO    /    %02d",id-14);
- if(id==RADIO_RETRY)wcscpy(line,split_id?L"VERSUS    /    BOTH CARS":L"SINGLE PLAYER");
+ if(id==RADIO_RETRY)wcscpy(line,SPLIT_LOCAL?L"VERSUS    /    BOTH CARS":lan_link?L"LAN LINK    /    TWO CABINETS":L"SINGLE PLAYER");
  HFONT title=NULL;SIZE size={0};
  for(int px=49;px>=27;px-=2){
    title=CreateFontW(-px,0,0,0,FW_HEAVY,TRUE,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
@@ -142,5 +142,5 @@ static void draw_card(int splitCard){
 
 static void draw_track_card(void){
  draw_card(0);
- if(!split_id&&taNotice>g_frame)draw_card(1);
+ if(!SPLIT_LOCAL&&taNotice>g_frame)draw_card(1);
 }

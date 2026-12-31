@@ -4,7 +4,7 @@
    original full-rate alpha-tested shadow shader, including AF. */
 static GLuint receiverProgram;
 static int receiverInit(void){
- if(!split_id||!current.refresh||!initSoftTiles())return 0;
+ if(!SPLIT_LOCAL||!current.refresh||!initSoftTiles())return 0;
  if(!receiverProgram)receiverProgram=tileShader(
  "#version 450\nlayout(local_size_x=16,local_size_y=16) in;"
  "layout(binding=0) uniform sampler2D depthTex;"

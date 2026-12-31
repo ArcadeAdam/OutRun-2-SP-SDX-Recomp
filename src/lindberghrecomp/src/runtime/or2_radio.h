@@ -37,13 +37,13 @@ static const wchar_t *trackTitle(int id){
  return id<15?songs[id]:localTitles[id-15];
 }
 static int radioLive(void){
- if(split_id==2)return pair->onAir-1;
+ if(SPLIT_LOCAL&&split_id==2)return pair->onAir-1;
  return localTrack>=0?localTrack:playing();
 }
 static int trackNotice=-1,announced=-1;
 static void tuneTrack(int id){
  if(!inRace()||id< -1||id>=fileCount+15)return;
- if(split_id==2){InterlockedExchange(&pair->station,id+2);return;}
+ if(SPLIT_LOCAL&&split_id==2){InterlockedExchange(&pair->station,id+2);return;}
  if(id>=15){
   radioError=0;
   wchar_t file[1024];swprintf(file,1024,L"%ls%ls",libraryRoot,localFiles[id-15]);
@@ -56,7 +56,7 @@ static void tuneTrack(int id){
  if(getenv("OR2_PROBE"))fprintf(stderr,"[custom] request %d seat %d\n",id,split_id);
 }
 static void radioTick(void){
- if(split_id==2)return;
+ if(SPLIT_LOCAL&&split_id==2)return;
  if(pair){
   LONG cmd=InterlockedExchange(&pair->station,0);if(cmd)tuneTrack(cmd-2);
  }

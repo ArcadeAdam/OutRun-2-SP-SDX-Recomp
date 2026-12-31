@@ -41,11 +41,12 @@ static void sunset(HDC dc){
 static int canReturn,returnChoice,canRetry,quitRow;
 static int or_count(void){
  if(page==TIME_TRIAL)return 8;
- if(page==HOME)return (split_id?8:14)+canReturn+canRetry;
- const int rows[]={11,10,11,PAD_COUNT+4,2,2,12,4,4,7,8,7,16,7,4,7,0,6};return rows[page];
+ if(page==LINK)return 7;
+ if(page==HOME)return (SPLIT_LOCAL?8:14)+canReturn+canRetry;
+ const int rows[]={11,10,11,PAD_COUNT+4,2,2,12,4,4,8,8,7,16,7,4,7,0,6};return rows[page];
 }
-static int or_step(void){return page==TIME_TRIAL?32:split_id&&page==HOME?41:page==MIXER?49:page==KEYS?36:page==PAD?29:page==COAST?26:page==VIDEO?39:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?33:72;}
-static int or_top(void){return page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:split_id&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
+static int or_step(void){return page==TIME_TRIAL?32:SPLIT_LOCAL&&page==HOME?41:page==MIXER?49:page==KEYS?36:page==PAD?29:page==COAST?26:page==VIDEO?39:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?33:72;}
+static int or_top(void){return page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:SPLIT_LOCAL&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
 static int or_hit(int x,int y,int *dir){
  int w,h;SDL_GetWindowSize(g_win.win,&w,&h);
  float scale=fminf(w/960.f,h/650.f);if(scale<=0)return -1;
@@ -64,11 +65,11 @@ static const wchar_t *or_label(int i,wchar_t *v){
  {L"Driver change",L"Steering force",L"Vibration master",L"Gear shift",L"Drift",L"Collision",L"Road surface",L"Impulse triggers",L"Test vibration",L"Test triggers",L"Restore defaults",L"Apply settings"},
  {L"Display profile",L"Intensity",L"Restore defaults",L"Apply settings"},
  {L"Select track",L"Jump to Custom Radio",L"Play & resume",L"Stop music & resume"},
- {L"Free play",L"Difficulty",L"Starting time",L"Cabinet region",L"Motion notice",L"Restore defaults",L"Apply settings"},
+ {L"Free play",L"Difficulty",L"Starting time",L"Cabinet region",L"Motion notice",L"LAN link",L"Restore defaults",L"Apply settings"},
  {L"Music",L"Player engine",L"Voices",L"Effects",L"Stick sensitivity",L"Keyboard steering",L"Restore defaults",L"Apply settings"},
  {L"01    Best score",L"02    Runner-up",L"03    Third place",L"Runs started",L"Top speed",L"Distance driven",L"Back to pit stop"},
  {L"Graphics profile",L"Ambient occlusion  /  GTAO",L"Contact shadows",L"Enhanced car paint",L"Enhanced water",L"God rays",L"Anti-aliasing",L"Enhanced bloom",L"Color grading",L"Dynamic shadows",L"HD surface detail",L"Car shadow strength",L"Car shadow softness",L"Advanced graphics",L"Reset profile",L"Apply settings"}};
- if(!split_id&&page==HOME&&i==or_count()-3-canReturn)return L"Time Attack Deluxe";
+ if(!SPLIT_LOCAL&&page==HOME&&i==or_count()-3-canReturn)return L"Time Attack Deluxe";
  if(page==HOME&&i==or_count()-2-canReturn)return L"Camera & Photo Mode";
  if(page==LENS){
    const wchar_t *keys[]={L"Photo Mode",L"Speed FOV",L"Camera motion",L"Smooth follow",L"Restore original camera",L"Apply settings"};
@@ -76,9 +77,9 @@ static const wchar_t *or_label(int i,wchar_t *v){
    if(i>0&&i<4){if(draft.lens[i-1])swprintf(v,64,L"%d%%",draft.lens[i-1]*10);else wcscpy(v,L"Off");}
    return keys[i];
  }
- if(page==HOME&&i==canRetry+(split_id?1:10))return L"Deluxe graphics";
- if(split_id&&page==HOME&&i==canRetry+2)return L"Frame rate & benchmark";
- if(split_id&&page==HOME){
+ if(page==HOME&&i==canRetry+(SPLIT_LOCAL?1:10))return L"Deluxe graphics";
+ if(SPLIT_LOCAL&&page==HOME&&i==canRetry+2)return L"Frame rate & benchmark";
+ if(SPLIT_LOCAL&&page==HOME){
   if(i==canRetry+3)return L"Drivers & feedback";
   if(i==canRetry+4)return L"Audio mixer";
   if(i==canRetry+5)return L"Jukebox";
@@ -121,6 +122,21 @@ static const wchar_t *or_label(int i,wchar_t *v){
   if(i==2){if(draft.bonus)swprintf(v,64,L"%+d sec",draft.bonus);else wcscpy(v,L"Standard");}
   if(i==3)wcscpy(v,regions[draft.region]);
   if(i==4)wcscpy(v,draft.autoskip?L"Auto skip":L"Any button");
+  if(i==5)wcscpy(v,L"Adapter & peer");
+ }
+ if(page==LINK){
+  const wchar_t *roles[]={L"Auto",L"Host  /  P1",L"Join  /  P2"};
+  if(i==0)wcscpy(v,roles[draftLink.role<0||draftLink.role>2?0:draftLink.role]);
+  if(i==1){
+    if(draftLink.adapter[0])MultiByteToWideChar(CP_UTF8,0,draftLink.adapter,-1,v,64);
+    else wcscpy(v,L"Any adapter");
+  }
+  if(i==2)MultiByteToWideChar(CP_UTF8,0,draftLink.peer,-1,v,64);
+  if(i==3)swprintf(v,64,L"%d",draftLink.port);
+  if(i==4)swprintf(v,64,L"%d frame%ls",draftLink.delay,draftLink.delay==1?L"":L"s");
+  if(i==5)MultiByteToWideChar(CP_UTF8,0,lan_link?(link_dropped()?"Peer lost":"Linked"):"Idle",-1,v,64);
+  if(i==6)wcscpy(v,L"Save");
+  return i==0?L"Role":i==1?L"Network adapter":i==2?L"Peer IP":i==3?L"UDP port":i==4?L"Lockstep delay":i==5?L"Link status":L"Apply settings";
  }
  if(page==MIXER){
   int value[]={draft.music,draft.motor,draft.voices,draft.effects,draft.sensitivity};
@@ -167,9 +183,9 @@ static const wchar_t *or_label(int i,wchar_t *v){
    }
  }
  if(orListen && i==row)wcscpy(v,page==KEYS?L"Press a key":L"Press input");
- if(split_id&&page==HOME&&i==0)return L"Resume race";
+ if(SPLIT_LOCAL&&page==HOME&&i==0)return L"Resume race";
  if(page==HOME&&canReturn&&i==or_count()-2)return L"Back to Start Menu";
- if(page==HOME&&i==or_count()-1)return split_id?L"Exit both cars":L"Exit to desktop";
+ if(page==HOME&&i==or_count()-1)return SPLIT_LOCAL?L"Exit both cars":L"Exit to desktop";
  if(page==QUIT_GAME&&returnChoice==2&&i)return L"Yes, restart race";
  if(page==QUIT_GAME&&returnChoice&&i)return L"Yes, return to Start Menu";
  if(page==HOME&&canRetry&&i==1)return L"Restart Race";
@@ -201,10 +217,11 @@ static void bandValue(HDC dc,HFONT item,int y,const wchar_t *text,COLORREF color
 }
 static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  if(page==TIME_TRIAL){taPanel(dc,title,item,hint);return;}
- const wchar_t *titles[]={L"Pit stop",L"Graphics",L"Keyboard",L"Controller",L"Exit to desktop?",L"Settings saved",L"Drivers & feedback",L"CRT shaders",L"Jukebox",L"Arcade settings",L"Audio mixer",L"Road records",L"Deluxe graphics",L"Advanced graphics",L"Performance",L"Scene detail",L"Controller rescue",L"Dynamic Camera"};
+ const wchar_t *titles[]={L"Pit stop",L"Graphics",L"Keyboard",L"Controller",L"Exit to desktop?",L"Settings saved",L"Drivers & feedback",L"CRT shaders",L"Jukebox",L"Arcade settings",L"Audio mixer",L"Road records",L"Deluxe graphics",L"Advanced graphics",L"Performance",L"Scene detail",L"Controller rescue",L"Dynamic Camera",L"Time Attack",L"LAN link"};
  if(returnChoice==2)titles[QUIT_GAME]=L"Restart Race?";
  else if(returnChoice)titles[QUIT_GAME]=L"Back to Start Menu?";
- if(split_id&&page==HOME)titles[HOME]=L"Versus pit stop";
+ if(SPLIT_LOCAL&&page==HOME)titles[HOME]=L"Versus pit stop";
+ if(lan_link&&page==HOME)titles[HOME]=link_dropped()?L"Link lost":L"LAN pit stop";
  COLORREF navy=RGB(13,16,45),ice=RGB(128,235,248),gold=RGB(255,209,71),white=RGB(252,251,255);
  int W=PANEL_W,H=PANEL_H;
  pause_fill(dc,0,0,W,H,navy);sunset(dc);
@@ -227,10 +244,11 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  }
  if(page==PAD)pause_text(dc,hint,34,98,L"Start pauses and resumes a race",ice);
  if(page==TUBE)pause_text(dc,hint,34,98,L"Applied on resume",ice);
- if(page==ARCADE)pause_text(dc,hint,34,98,row==0||row==3?L"Restart for free play or region":row==4?L"BEFORE YOU START    /    Motion notice":L"Race settings apply next run",ice);
+ if(page==ARCADE)pause_text(dc,hint,34,98,row==0||row==3?L"Restart for free play or region":row==4?L"BEFORE YOU START    /    Motion notice":row==5?L"Choose the adapter used for cabinet link":L"Race settings apply next run",ice);
+ if(page==LINK)pause_text(dc,hint,34,98,L"Saved for the next Link Mode launch",ice);
  if(page==MIXER)pause_text(dc,hint,34,98,row==5?L"Time to full steering lock":L"Applied on resume",ice);
  if(page==RECORDS)pause_text(dc,hint,34,98,recordError?L"Cannot save local records":L"Local bests    /    All difficulties",recordError?gold:ice);
- if(split_id&&page==HOME){
+ if(SPLIT_LOCAL&&page==HOME){
    wcscpy(sub,L"Split screen   /   Both cars paused");
    if(raceSheet&&raceSheet->target){
      if(raceSheet->target>1)swprintf(sub,128,L"Versus Cup   /   First to %d   /   Both paused",raceSheet->target);
@@ -250,7 +268,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
   const wchar_t *tips[]={L"Keep small roadside objects visible longer",L"Delay model changes for traffic and scenery",L"More precision at distance, closer near clipping",L"Smooth edges on fences and foliage",L"Tyre smoke, gravel, sparks and water spray",L"Restore original scene detail",L"Save and return to Pit stop"};
   pause_text(dc,hint,34,98,tips[row],ice);
  }
- if(page==COAST)pause_text(dc,hint,34,98,row==6?L"Race AA   /   Applied on resume":row==13?L"Reflections, maps, TAA and HDR":row==11?L"Adjust darkness under the car":row==12?L"Adjust edge softness only":split_id?L"Applied to both drivers on resume":L"Left / right to tune    * Customized",ice);
+ if(page==COAST)pause_text(dc,hint,34,98,row==6?L"Race AA   /   Applied on resume":row==13?L"Reflections, maps, TAA and HDR":row==11?L"Adjust darkness under the car":row==12?L"Adjust edge softness only":SPLIT_LOCAL?L"Applied to both drivers on resume":L"Left / right to tune    * Customized",ice);
  if(page==RESCUE){
    int i=lostSlot();
    swprintf(sub,128,L"PLAYER %d    /    %ls",i+1,g_pad[i]?L"CONTROLLER DETECTED":L"DISCONNECTED");
@@ -266,7 +284,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  }
  if(page==PERFORMANCE)benchPanel(dc,item,hint,ice,gold,white);
  if(page==VIDEO)pause_text(dc,hint,34,101,row==3?L"Race AA   /   Applied on resume":row==7?flowHint():L"Restart for size, mode or reflections",ice);
- if(page==QUIT_GAME)pause_text(dc,item,34,157,returnChoice==2?(split_id?L"Both cars will restart together.":L"Return to the starting grid.") : split_id?L"The race will end for both players.":L"Your current run will end.",ice);
+ if(page==QUIT_GAME)pause_text(dc,item,34,157,returnChoice==2?(SPLIT_LOCAL?L"Both cars will restart together.":L"Return to the starting grid.") : SPLIT_LOCAL?L"The race will end for both players.":L"Your current run will end.",ice);
  if(page==RELOAD){
    wcscpy(sub,L"Restart to apply your changes.");
    pause_text(dc,item,34,141,sub,ice);pause_text(dc,hint,34,178,L"Restarting now ends the current run.",gold);
@@ -291,7 +309,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
     }else if(on)pause_text(dc,item,W-69,cy,L">",navy);
  }
  const wchar_t *msg=L"Enter / A   Select                 Esc / B   Back";
- if(page==HOME)msg=!split_id&&pending()?L"Restart to apply pending settings.":L"Enter / A   Select                 Esc / B   Resume";
+ if(page==HOME)msg=!SPLIT_LOCAL&&pending()?L"Restart to apply pending settings.":L"Enter / A   Select                 Esc / B   Resume";
  if(page>=FEEDBACK||page==VIDEO)msg=L"Left / right   Adjust       Enter / A   Select       Esc / B   Cancel";
  if(page==RESCUE)msg=pair?L"Esc / B   Leave race":L"Enter   Use keyboard         Esc / B   Leave race";
  if(page==RECORDS)msg=L"Enter / A   Back                     Esc / B   Back";

@@ -3,7 +3,7 @@
    a disconnect, so a delayed peer event cannot re-arm a confirmed pad. */
 static char reservation[2][640];
 static LONG singleLost;
-static LONG lostPads(void){return pair?pair->rescue:singleLost;}
+static LONG lostPads(void){return pair&&!lan_link?pair->rescue:singleLost;}
 static int lostSlot(void){return (lostPads()&1)?0:1;}
 static int isPad(int i,SDL_JoystickID device){
  return g_pad[i]&&SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[i]))==device;
@@ -28,17 +28,17 @@ static void pad_event(const SDL_Event *e){
   }
   if(i<0){SDL_GameControllerClose(p);return;}
   g_pad[i]=p;strcpy(reservation[i],key);
-  if(pair&&i==split_id-1)InterlockedOr(&pair->connected,1<<i);
+  if(pair&&!lan_link&&i==split_id-1)InterlockedOr(&pair->connected,1<<i);
   fprintf(stderr,"[pad] player %d id %d: %s\n",i+1,id,SDL_GameControllerName(p));
  }else if(e->type==SDL_CONTROLLERDEVICEREMOVED){
   for(int i=0;i<2;i++)if(isPad(i,e->cdevice.which)){
    int active=i==pad_slot(driver_id());
    if(i==rumbling||i==triggerSlot)stop_motors();
    SDL_GameControllerClose(g_pad[i]);g_pad[i]=NULL;
-   if(pair&&i==split_id-1)InterlockedAnd(&pair->connected,~(1<<i));
+   if(pair&&!lan_link&&i==split_id-1)InterlockedAnd(&pair->connected,~(1<<i));
    if(active&&(inRace()||course_loading())){
-    if(pair)InterlockedOr(&pair->rescue,1<<i);else singleLost|=1<<i;
-    if(!pair||!pair->pause)g_pause_requested=1;
+    if(pair&&!lan_link)InterlockedOr(&pair->rescue,1<<i);else singleLost|=1<<i;
+    if(!pair||lan_link||!pair->pause)g_pause_requested=1;
     fprintf(stderr,"[rescue] lost P%d motors %d/%d\n",i+1,rumbling,triggerSlot);
    }
   }

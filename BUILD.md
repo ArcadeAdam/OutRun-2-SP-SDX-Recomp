@@ -21,6 +21,7 @@ Start.exe --benchmark
 Start.exe --upgrade
 Start.exe --restore
 Start.exe --setup
+Start.exe --link
 ```
 
 Use `--graphics` for the graphics check alone on an installed copy. A failed driver check returns a nonzero exit code and records the reason in Local/setup.log. The CLI installer can prepare a copy offline before a suitable GPU driver is available. Run `--doctor` before using that copy. The setup window runs the graphics check automatically after installation.

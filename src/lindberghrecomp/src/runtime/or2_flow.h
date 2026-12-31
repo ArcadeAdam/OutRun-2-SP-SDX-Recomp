@@ -20,7 +20,7 @@ static const wchar_t *flowHint(void){
  if(!draft.refresh)return L"Arcade timing  /  60 Hz";
  if(flow.ready<0||!GLEW_VERSION_4_3||flowNoOutput)return L"120 Hz unavailable  /  Using 60 Hz";
  if(flowRate()<119)return L"Set display to 120 Hz or higher";
- if(pair&&current.refresh&&inRace()&&flowWarm>=30&&
+ if(pair&&!lan_link&&current.refresh&&inRace()&&flowWarm>=30&&
     (!pair->readyAt[0]||!pair->readyAt[1]))return L"Waiting for both views  /  Using 60 Hz";
  return L"Experimental  /  60 Hz + motion";
 }

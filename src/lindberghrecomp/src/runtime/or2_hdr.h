@@ -47,7 +47,7 @@ typedef HANDLE (WINAPI *Or2JoinGames)(LPCWSTR,LPDWORD);
 typedef BOOL (WINAPI *Or2LeaveGames)(HANDLE);
 static DWORD WINAPI presentLoop(void *unused){
  HMODULE mm=NULL;HANDLE task=NULL;Or2LeaveGames leave=NULL;
- if(split_id&&unused){
+ if(SPLIT_LOCAL&&unused){
   mm=LoadLibraryExW(L"avrt.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
   if(mm){
    Or2JoinGames join=(Or2JoinGames)(void*)GetProcAddress(mm,"AvSetMmThreadCharacteristicsW");
@@ -106,7 +106,7 @@ static int queueFull(int paired){
  if(paired)flip.midDue=nextDeadline();
  /* Leave room for scheduler wake-up jitter in the 8.33 ms cadence.
     Only the timed flip uses elevated priority. No process-wide changes. */
- flip.lead=paired?1600:split_id&&!hdr.composed?500:3000;
+ flip.lead=paired?1600:SPLIT_LOCAL&&!hdr.composed?500:3000;
  flip.deadline=nextDeadline();
  frameClock.ready=SDL_GetPerformanceCounter();frameClock.due=flip.deadline;
  flip.packet=serial;flip.timer=rd32(GVA(0x830b748));flip.score=scorePeak;
@@ -114,7 +114,7 @@ static int queueFull(int paired){
  return 1;
 }
 static const wchar_t *hdrStatus(void){
- return hdr.state==PRESENT_SPLIT_SDR?(split_id?L"Split Screen  /  SDR":L"SDR  /  120 Hz"):hdr.state==PRESENT_HDR?L"Windows HDR active  /  scRGB":hdr.state==-1?L"SDR fallback   /   Enable Windows HDR":
+ return hdr.state==PRESENT_SPLIT_SDR?(SPLIT_LOCAL?L"Split Screen  /  SDR":L"SDR  /  120 Hz"):hdr.state==PRESENT_HDR?L"Windows HDR active  /  scRGB":hdr.state==-1?L"SDR fallback   /   Enable Windows HDR":
  hdr.state<0?L"SDR fallback   /   HDR unavailable":L"Requires Windows HDR   /   scRGB";
 }
 static void hdrFree(void){
@@ -173,13 +173,13 @@ static int hdrCreate(HWND parent,int w,int h,int sdr){
  /* Both seats share one 4K desktop. Use the same composed SDR path
     for each native half as for a single full-size output. Keep the
     original flip chain for other modes and as a creation fallback. */
- int native4K=split_id?(split_vertical?(w==1920&&h==2160):(w==3840&&h==1080)):
+ int native4K=SPLIT_LOCAL?(split_vertical?(w==1920&&h==2160):(w==3840&&h==1080)):
                        (w==3840&&h==2160);
  if(sdr&&current.refresh&&native4K){
-  sc.BufferCount=split_id?2:1;sc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
+  sc.BufferCount=SPLIT_LOCAL?2:1;sc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
   if(SUCCEEDED(create(NULL,D3D_DRIVER_TYPE_HARDWARE,NULL,0,NULL,0,D3D11_SDK_VERSION,&sc,&hdr.swap,&hdr.dev,NULL,&hdr.ctx))){
    hdr.composed=1;
-   if(getenv("OR2_PROBE"))fprintf(stderr,"[pace] composed SDR %dx%d seat %d\n",w,h,split_id);
+   if(getenv("OR2_PROBE"))fprintf(stderr,"[pace] composed SDR %dx%d seat %d\n",w,h,SPLIT_LOCAL);
   }
  }
  if(!hdr.swap){
@@ -188,7 +188,7 @@ static int hdrCreate(HWND parent,int w,int h,int sdr){
  }
  /* Only the short copy and Present use this device. Give them one
     relative priority step so queued 3D work cannot starve the pair. */
- if(split_id&&hdr.composed){
+ if(SPLIT_LOCAL&&hdr.composed){
   const GUID deviceId={0x54ec77fa,0x1377,0x44e6,{0x8c,0x32,0x88,0xfd,0x5f,0x44,0xc8,0x4c}};
   IDXGIDevice *dxDevice=NULL;
   if(SUCCEEDED(ID3D11Device_QueryInterface(hdr.dev,&deviceId,(void**)&dxDevice))){
@@ -222,7 +222,7 @@ static int hdrCreate(HWND parent,int w,int h,int sdr){
  /* DISCARD has a stable buffer 0. Render the whole surface on
     each lock and finishFull() before the next interop acquisition.
     If the driver rejects this target keep the shared texture path. */
- if(split_id&&hdr.composed){
+ if(SPLIT_LOCAL&&hdr.composed){
   hdr.obj=hdr.reg(hdr.dx,hdr.back,hdr.rb,GL_RENDERBUFFER,WGL_ACCESS_WRITE_DISCARD_NV);
   hdr.backDirect=!!hdr.obj;
   if(getenv("OR2_PROBE"))fprintf(stderr,"[pace] back direct %d\n",hdr.backDirect);
@@ -366,7 +366,7 @@ static int hdrDraw(int w,int h,int mode,int *limit){
   }
   if(*limit){
    frameClock.due=nextDeadline();frameClock.ready=SDL_GetPerformanceCounter();
-   waitDeadlineLead(frameClock.due,split_id&&!hdr.composed?500:flowDouble?3000:1000);*limit=0;
+   waitDeadlineLead(frameClock.due,SPLIT_LOCAL&&!hdr.composed?500:flowDouble?3000:1000);*limit=0;
   }
   frameClock.submit=SDL_GetPerformanceCounter();
   /* The high resolution clock above owns the deadline. A second wait
@@ -380,7 +380,7 @@ static int hdrDraw(int w,int h,int mode,int *limit){
  /* Retire the parent OpenGL frame even when the DXGI child covers it. */
  if(!flowDouble)SDL_GL_SwapWindow(g_win.win);
  if(*limit){ID3D11DeviceContext_Flush(hdr.ctx);pace();*limit=0;}
- if(FAILED(IDXGISwapChain_Present(hdr.swap,split_id&&flowDouble?0:1,0)))return -12;
+ if(FAILED(IDXGISwapChain_Present(hdr.swap,SPLIT_LOCAL&&flowDouble?0:1,0)))return -12;
  if(!IsWindowVisible(hdr.child)&&!hdrTest())ShowWindow(hdr.child,SW_SHOWNOACTIVATE);
  return 1;
 }
@@ -389,9 +389,9 @@ static int hdrPresent(int w,int h,int *limit){
     to a DXGI child on the starting grid. Keep the same visible surface
     for selection, loading, racing and pause. Simulation is still 60 Hz. */
  int preparing=course_loading();
- int solo=!split_id&&current.refresh&&!env_int("OR2_GL_SWAP",0)&&
+ int solo=!SPLIT_LOCAL&&current.refresh&&!env_int("OR2_GL_SWAP",0)&&
           (flow.ready?flow.hz:flowRate())>=119;
- int useFlip=solo||(split_id&&!env_int("OR2_GL_SWAP",0));
+ int useFlip=solo||(SPLIT_LOCAL&&!env_int("OR2_GL_SWAP",0));
  if((!current.advanced[3]&&!useFlip)||(!solo&&!inRace()&&!preparing)||(coast.status!=1&&!useFlip)||w<1||h<1){
   if(hdr.state)hdrFree();
   return 0;
@@ -431,4 +431,4 @@ static int hdrPresent(int w,int h,int *limit){
  return status>0&&!preparing;
 }
 
-int or2_stream_race(void){return split_id&&hdr.composed&&current.refresh&&inRace();}
+int or2_stream_race(void){return SPLIT_LOCAL&&hdr.composed&&current.refresh&&inRace();}

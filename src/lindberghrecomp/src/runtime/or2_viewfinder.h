@@ -19,7 +19,7 @@ static void remoteStudio(int close){
  InterlockedExchange(&pair->photoOp,0);
 }
 static int studioRequest(const Viewfinder *p,int update,int save){
- if(!pair||finder.slot==split_id-1)return studioFrame(p,update,save);
+ if(!pair||lan_link||finder.slot==split_id-1)return studioFrame(p,update,save);
  if(pair->photoOp)return 0;
  pair->request=*p;
  InterlockedExchange(&pair->photoOp,4|update|(save<<1));
@@ -36,7 +36,7 @@ static float lensAxis(SDL_GameController *pad,int a){
 }
 static int studioLoop(PauseMenu *menu,const char **script){
  memset(&finder,0,sizeof finder);
- finder.slot=split_id==2;finder.view[0]=finder.view[1]=standardView();
+ finder.slot=SPLIT_LOCAL&&split_id==2;finder.view[0]=finder.view[1]=standardView();
  menu->photo=menu->photo_help=1;
  int dirty=1,update=1,save=0,refresh=1,run=1,drag=0;
  Uint32 last=SDL_GetTicks();
@@ -108,7 +108,7 @@ static int studioLoop(PauseMenu *menu,const char **script){
    if(!*script){
      const Uint8 *keys=SDL_GetKeyboardState(NULL);
      x=keys[SDL_SCANCODE_D]-keys[SDL_SCANCODE_A];z=keys[SDL_SCANCODE_W]-keys[SDL_SCANCODE_S];y=keys[SDL_SCANCODE_E]-keys[SDL_SCANCODE_Q];
-     SDL_GameController *pad=g_pad[split_id==2];
+     SDL_GameController *pad=g_pad[SPLIT_LOCAL&&split_id==2];
      if(pad){
        x+=lensAxis(pad,0);z-=lensAxis(pad,1);
        dx+=lensAxis(pad,2)*dt*1.35f;dy+=lensAxis(pad,3)*dt*1.35f;

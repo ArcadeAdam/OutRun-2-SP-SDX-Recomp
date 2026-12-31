@@ -1,4 +1,6 @@
-/* Local two-cabinet transport for Jennifer_VGA. One 0x4e0-byte frame per station. */
+/* Local two-cabinet transport for Jennifer_VGA. One 0x4e0-byte frame per station.
+   LAN link mode reuses the same guest packets over UDP. */
+#include "or2_link.h"
 typedef struct {float offset[3],pitch,yaw,zoom,ev,blur,focus;int hud;} Viewfinder;
 static int photoPass;
 static void studioGrab(void);
@@ -26,11 +28,18 @@ typedef struct {
  Viewfinder request;
 } LocalPair;
 static LocalPair *pair;
-int split_id,split_vertical,split_keyboard;
+static LocalPair lanPair;
+int split_id,split_vertical,split_keyboard,lan_link;
+#define SPLIT_LOCAL (split_id && !lan_link)
 static LONG serial;
 static Uint64 splitTick;
 static HANDLE peer,posted[2];
+static char lanIni[MAX_PATH+80];
 static void split_wait_peer(void){
+ if(lan_link){
+   if(link_dropped()){if(pair)InterlockedExchange(&pair->racing[2-split_id],1);return;}
+   return;
+ }
  int j=2-split_id;
  if(!peer&&pair->pid[j])peer=OpenProcess(SYNCHRONIZE,FALSE,pair->pid[j]);
  if(pair->quit||(peer&&WaitForSingleObject(peer,0)==WAIT_OBJECT_0))exit(0);
@@ -45,22 +54,48 @@ static void split_hold(void){
  SDL_FlushEvent(SDL_CONTROLLERBUTTONDOWN);
  host_audio_pause_devices(0);segaapi_pause_output(0);host_guest_clock_pause(0);
 }
-static void split_close(void){if(pair)InterlockedExchange(&pair->quit,1);}
-static void split_open(void){
- const char *name=getenv("OR2_PAIR"),*id=getenv("OR2_SEAT");
- if(!name||!id||strncmp(name,"Local\\OR2Pair_",14))return;
- split_vertical=getenv("OR2_VERTICAL")!=NULL;split_keyboard=getenv("OR2_KEYBOARD")!=NULL;
- split_id=atoi(id);if(split_id!=1&&split_id!=2)exit(21);
- HANDLE file=CreateFileMappingA(INVALID_HANDLE_VALUE,NULL,PAGE_READWRITE,0,sizeof(LocalPair),name);
- pair=file?MapViewOfFile(file,FILE_MAP_ALL_ACCESS,0,0,sizeof(LocalPair)):NULL;
- if(!pair)exit(22);
- for(int i=0;i<2;i++){
-   char eventName[128];snprintf(eventName,sizeof eventName,"%s_frame%d",name,i);
-   posted[i]=CreateEventA(NULL,FALSE,FALSE,eventName);
-   if(!posted[i])exit(22);
+static void split_close(void){if(pair)InterlockedExchange(&pair->quit,1);if(lan_link)link_end();}
+static int lan_try_open(void){
+ if(!link_wanted())return 0;
+ LinkConfig cfg;link_load(lanIni,&cfg);
+ const char *peerEnv=getenv("OR2_LINK_PEER"),*bindEnv=getenv("OR2_LINK_BIND"),*roleEnv=getenv("OR2_LINK_ROLE");
+ if(peerEnv&&*peerEnv)strncpy(cfg.peer,peerEnv,LINK_IP_MAX-1);
+ if(bindEnv&&*bindEnv)strncpy(cfg.bind,bindEnv,LINK_IP_MAX-1);
+ if(roleEnv&&*roleEnv)cfg.role=!strcmp(roleEnv,"join")?2:!strcmp(roleEnv,"host")?1:0;
+ int seat=0;
+ fprintf(stderr,"[link] waiting up to %d ms on %s UDP %d peer %s\n",cfg.timeout_ms,cfg.bind[0]?cfg.bind:"any",cfg.port,cfg.peer);
+ if(!link_begin(&cfg,&seat)){
+   fprintf(stderr,"[link] %s; starting Single Player\n",link_status());
+   lan_link=0;split_id=0;pair=NULL;return 0;
  }
- pair->pid[split_id-1]=GetCurrentProcessId();atexit(split_close);
- fprintf(stderr,"[pair] seat %d\n",split_id);
+ lan_link=1;split_id=seat;split_vertical=split_keyboard=0;
+ memset(&lanPair,0,sizeof lanPair);pair=&lanPair;
+ pair->racing[0]=pair->racing[1]=1;
+ atexit(split_close);
+ fprintf(stderr,"[pair] LAN seat %d\n",split_id);
+ return 1;
+}
+static void split_open(void){
+ char exe[MAX_PATH+1]={0};GetModuleFileNameA(NULL,exe,MAX_PATH);
+ char *last=strrchr(exe,'\\');if(last)*last=0;
+ snprintf(lanIni,sizeof lanIni,"%s\\..\\OutRun.ini",exe);
+ const char *name=getenv("OR2_PAIR"),*id=getenv("OR2_SEAT");
+ if(name&&id&&!strncmp(name,"Local\\OR2Pair_",14)){
+   split_vertical=getenv("OR2_VERTICAL")!=NULL;split_keyboard=getenv("OR2_KEYBOARD")!=NULL;
+   split_id=atoi(id);if(split_id!=1&&split_id!=2)exit(21);
+   HANDLE file=CreateFileMappingA(INVALID_HANDLE_VALUE,NULL,PAGE_READWRITE,0,sizeof(LocalPair),name);
+   pair=file?MapViewOfFile(file,FILE_MAP_ALL_ACCESS,0,0,sizeof(LocalPair)):NULL;
+   if(!pair)exit(22);
+   for(int i=0;i<2;i++){
+     char eventName[128];snprintf(eventName,sizeof eventName,"%s_frame%d",name,i);
+     posted[i]=CreateEventA(NULL,FALSE,FALSE,eventName);
+     if(!posted[i])exit(22);
+   }
+   pair->pid[split_id-1]=GetCurrentProcessId();atexit(split_close);
+   fprintf(stderr,"[pair] seat %d\n",split_id);
+   return;
+ }
+ lan_try_open();
 }
 void split_link_init(void){
  if(!split_id)return;
@@ -78,13 +113,26 @@ void split_tx(void){
  if(i==0)pair->nextTick[n&1]=splitTick;
  uint32_t rx=rd32(GVA(0x86707a0)),tx=rd32(GVA(0x86707a4));
  memcpy(pair->data[i][n&1],G2H(tx),PACKET_BYTES);
- InterlockedExchange(&pair->seq[i],n);SetEvent(posted[i]);
- ULONGLONG start=GetTickCount64();
- while(InterlockedCompareExchange(&pair->seq[j],0,0)<n){
-   split_wait_peer();
-   if(pair->pause){split_hold();start=GetTickCount64();}
-   if(GetTickCount64()-start>45000){fprintf(stderr,"[pair] timeout %ld\n",n);exit(23);}
-   WaitForSingleObject(posted[j],10);
+ if(lan_link){
+   unsigned hash=link_hash_bytes(pair->data[i][n&1],PACKET_BYTES);
+   hash^=(unsigned)rd32(GVA(0x8303cf4))*16777619u;
+   unsigned char local[PACKET_BYTES],remote[PACKET_BYTES];
+   link_exchange(split_id,(unsigned)n,pair->data[i][n&1],local,remote,hash);
+   memcpy(pair->data[j][n&1],remote,PACKET_BYTES);
+   InterlockedExchange(&pair->seq[i],n);InterlockedExchange(&pair->seq[j],n);
+   if(link_dropped()){
+     InterlockedExchange(&pair->racing[j],1);
+     if(g_win.win)SDL_SetWindowTitle(g_win.win,split_id==1?"OutRun 2 SP | Link lost":"OutRun 2 SP | Link lost");
+   }
+ }else{
+   InterlockedExchange(&pair->seq[i],n);SetEvent(posted[i]);
+   ULONGLONG start=GetTickCount64();
+   while(InterlockedCompareExchange(&pair->seq[j],0,0)<n){
+     split_wait_peer();
+     if(pair->pause){split_hold();start=GetTickCount64();}
+     if(GetTickCount64()-start>45000){fprintf(stderr,"[pair] timeout %ld\n",n);exit(23);}
+     WaitForSingleObject(posted[j],10);
+   }
  }
  if(i==1)splitTick=pair->nextTick[n&1];
  for(int k=0;k<2;k++)memcpy(G2H(rx+k*PACKET_BYTES),pair->data[k][n&1],PACKET_BYTES);
@@ -92,8 +140,8 @@ void split_tx(void){
 }
 static void split_log(void){
  if(!pair)return;
- split_wait_peer();split_hold();
- if(!getenv("LINDBERGH_HIDDEN")&&g_frame%15==0){
+ split_wait_peer();if(!lan_link)split_hold();
+ if(!lan_link&&!getenv("LINDBERGH_HIDDEN")&&g_frame%15==0){
    static int top=-1;
    volatile LONG styles;
  DWORD pid=0;GetWindowThreadProcessId(GetForegroundWindow(),&pid);

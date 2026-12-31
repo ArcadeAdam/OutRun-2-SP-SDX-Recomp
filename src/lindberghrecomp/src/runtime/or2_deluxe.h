@@ -36,7 +36,7 @@ static void checkOutput(void){
  if(or2_target||!g_win.win)return;
  int w,h;SDL_GL_GetDrawableSize(g_win.win,&w,&h);
  if(!w||!h)return;
- if(!split_id&&!current.refresh&&w>=or2_w&&h>=or2_h&&!current.advanced[0]&&!current.advanced[1]&&!current.advanced[2]&&!current.advanced[3])return;
+ if(!SPLIT_LOCAL&&!current.refresh&&w>=or2_w&&h>=or2_h&&!current.advanced[0]&&!current.advanced[1]&&!current.advanced[2]&&!current.advanced[3])return;
  /* Sample the final guest frame directly, including the HUD. */
  GLint old,buf,tex,unpack;
  glGetIntegerv(GL_FRAMEBUFFER_BINDING,&old);glGetIntegerv(GL_RENDERBUFFER_BINDING,&buf);

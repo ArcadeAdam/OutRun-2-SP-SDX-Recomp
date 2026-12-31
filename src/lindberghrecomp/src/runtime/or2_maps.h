@@ -38,13 +38,13 @@ void or2_shadow_material(GLuint id,int kind){
 }
 /* Only skip empty tiles on capable 4K/120 renderers. */
 static int compact4K(void){
- return split_id||(current.refresh&&or2_w==3840&&or2_h==2160&&GLEW_NV_shading_rate_image&&GLEW_VERSION_4_5);
+ return SPLIT_LOCAL||(current.refresh&&or2_w==3840&&or2_h==2160&&GLEW_NV_shading_rate_image&&GLEW_VERSION_4_5);
 }
 static void shadowBind(GLuint fp,const GLfloat *opacity){
  static GLuint variants[3];
  glBindProgramARB(GL_FRAGMENT_PROGRAM_ARB,fp);
  int kind=fp<4096?shadowKind[fp]:0;
- if(!split_id||!kind||variants[kind]==~0u)return;
+ if(!SPLIT_LOCAL||!kind||variants[kind]==~0u)return;
  if(!variants[kind]){
   const char *src=kind==1?
    "!!ARBfp1.0\nTEMP s;\nTEX s,fragment.texcoord[0],texture[0],2D;\n"
@@ -111,7 +111,7 @@ static int sunCollect(GLuint vp,GLenum mode,GLsizei count,GLenum type,const void
  GLint ibo=0;glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&ibo);if(!ibo)return 0;
  GLint fp;glGetProgramivARB(GL_FRAGMENT_PROGRAM_ARB,GL_PROGRAM_BINDING_ARB,&fp);
  m->opacity[3]=0;
- if(split_id&&fp>0&&fp<4096&&shadowKind[fp])glGetProgramLocalParameterfvARB(GL_FRAGMENT_PROGRAM_ARB,shadowKind[fp]==1?19:20,m->opacity);
+ if(SPLIT_LOCAL&&fp>0&&fp<4096&&shadowKind[fp])glGetProgramLocalParameterfvARB(GL_FRAGMENT_PROGRAM_ARB,shadowKind[fp]==1?19:20,m->opacity);
  m->fp=fp;m->af=GL_ALWAYS;m->ref=0;
  if(glIsEnabled(GL_ALPHA_TEST)){glGetIntegerv(GL_ALPHA_TEST_FUNC,&m->af);glGetFloatv(GL_ALPHA_TEST_REF,&m->ref);}
  for(int i=0;i<4;i++){glGetIntegeri_v(GL_TEXTURE_BINDING_2D,i,m->tex+i);glGetIntegeri_v(GL_TEXTURE_BINDING_CUBE_MAP,i,m->cube+i);}

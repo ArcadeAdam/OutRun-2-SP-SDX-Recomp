@@ -7,15 +7,18 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Net;
 
 sealed class Setup:Form {
  readonly Color night=Color.FromArgb(14,17,45), ice=Color.FromArgb(107,231,245),
   gold=Color.FromArgb(255,210,76), pink=Color.FromArgb(255,79,122), tile=Color.FromArgb(34,40,78);
  readonly TextBox path=new TextBox();
  readonly ComboBox display=new ComboBox(), preset=new ComboBox(), resolution=new ComboBox(), rate=new ComboBox();
+ readonly ComboBox adapter=new ComboBox(), role=new ComboBox();
+ readonly TextBox peer=new TextBox(), port=new TextBox();
  readonly Label pad=new Label(), status=new Label(), step=new Label();
  readonly Timer timer=new Timer();
- Button play,install,restore,bench;
+ Button play,install,restore,bench,linkPlay;
  bool busy; float scale;
  [StructLayout(LayoutKind.Sequential)] struct State {
   public uint packet;public ushort buttons;public byte brake,gas;public short x,y,rx,ry;
@@ -48,10 +51,10 @@ sealed class Setup:Form {
   return def;
  }
  internal Setup(){
-  using(Graphics g=CreateGraphics())scale=Math.Min(g.DpiX/96f,Math.Min(Screen.PrimaryScreen.WorkingArea.Height/704f,Screen.PrimaryScreen.WorkingArea.Width/860f));
+  using(Graphics g=CreateGraphics())scale=Math.Min(g.DpiX/96f,Math.Min(Screen.PrimaryScreen.WorkingArea.Height/820f,Screen.PrimaryScreen.WorkingArea.Width/860f));
   AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;StartPosition=FormStartPosition.CenterScreen;
   FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;BackColor=night;ForeColor=Color.White;
-  Text="SDX  /  Portable setup";Font=Face(15,false);ClientSize=new Size(px(820),px(654));
+  Text="SDX  /  Portable setup";Font=Face(15,false);ClientSize=new Size(px(820),px(760));
   LabelAt(step,"01    YOUR GAME     /     SDX 1.003",34,143,750,28,gold);
   LabelAt(new Label(),"Choose the extracted folder containing Jennifer_VGA. Your original stays read-only.",34,174,760,26,Color.White,15);
   path.Font=Face(17,false);path.BackColor=tile;path.ForeColor=Color.White;path.BorderStyle=BorderStyle.FixedSingle;
@@ -71,14 +74,33 @@ sealed class Setup:Form {
   Choices(preset,"PROFILE",263,206,new[]{"Arcade Original","Arcade Plus","Deluxe","Sunset Edition"},Read("coast",2));
   Choices(resolution,"INTERNAL SIZE",484,175,new[]{"1280 x 720","1600 x 900","1920 x 1080","2560 x 1440","3200 x 1800","3840 x 2160","2560 x 1080","3440 x 1440","3840 x 1600","3840 x 1080","5120 x 1440"},Read("resolution",2));
   Choices(rate,"REFRESH",674,112,new[]{"60 Hz","120 Hz"},Read("frame_rate",60)==120?1:0);
-  LabelAt(new Label(),"03    INPUT CHECK     /     PRESS A BUTTON OR AN ARROW KEY",34,371,760,24,gold,14);
-  LabelAt(pad,"",34,403,752,32,Color.White,15);
-  LabelAt(status,"",34,451,752,61,ice,15);
-  install=ActionAt("Build & install",34,529,184,gold,()=>Go(false));
-  restore=ActionAt("Restore settings",229,529,166,tile,()=>Work(()=>Kit.Restore(),"Settings restored.",true));
-  bench=ActionAt("Run benchmark",407,529,173,tile,()=>Go(true));
-  play=ActionAt("Save & play",593,529,193,ice,()=>Go(false,true));
-  LabelAt(new Label(),"Single Player & Split Screen    /    Hold Shift at launch to reopen setup",34,597,750,29,Color.FromArgb(175,189,222),14);
+  LabelAt(new Label(),"03    LAN LINK     /     ADAPTER, PEER AND ROLE",34,368,760,24,gold,14);
+  var adapters=Kit.Adapters();
+  int adapterPick=0;string savedBind=Kit.LinkValue("bind","");
+  for(int i=0;i<adapters.Length;i++)if(savedBind.Length>0&&adapters[i].EndsWith(savedBind))adapterPick=i;
+  LabelAt(new Label(),"ADAPTER",34,392,360,22,ice,14);
+  adapter.DropDownStyle=ComboBoxStyle.DropDownList;adapter.Font=Face(14,true);adapter.FlatStyle=FlatStyle.Flat;
+  adapter.BackColor=tile;adapter.ForeColor=Color.White;adapter.Items.AddRange(adapters);
+  adapter.SelectedIndex=Math.Max(0,Math.Min(adapters.Length-1,adapterPick));Place(adapter,34,414,360,32);
+  LabelAt(new Label(),"ROLE",408,392,140,22,ice,14);
+  role.DropDownStyle=ComboBoxStyle.DropDownList;role.Font=Face(14,true);role.FlatStyle=FlatStyle.Flat;
+  role.BackColor=tile;role.ForeColor=Color.White;role.Items.AddRange(new[]{"Auto","Host / P1","Join / P2"});
+  role.SelectedIndex=Kit.LinkValue("role","auto")=="host"?1:Kit.LinkValue("role","auto")=="join"?2:0;Place(role,408,414,140,32);
+  LabelAt(new Label(),"PEER IP",562,392,140,22,ice,14);
+  peer.Font=Face(16,true);peer.BackColor=tile;peer.ForeColor=Color.White;peer.BorderStyle=BorderStyle.FixedSingle;
+  peer.Text=Kit.LinkValue("peer","192.168.0.2");Place(peer,562,414,140,32);
+  LabelAt(new Label(),"PORT",716,392,70,22,ice,14);
+  port.Font=Face(16,true);port.BackColor=tile;port.ForeColor=Color.White;port.BorderStyle=BorderStyle.FixedSingle;
+  port.Text=Kit.LinkValue("port","27015");Place(port,716,414,70,32);
+  LabelAt(new Label(),"04    INPUT CHECK     /     PRESS A BUTTON OR AN ARROW KEY",34,456,760,24,gold,14);
+  LabelAt(pad,"",34,482,752,28,Color.White,15);
+  LabelAt(status,"",34,514,752,52,ice,15);
+  install=ActionAt("Build & install",34,575,184,gold,()=>Go(false));
+  restore=ActionAt("Restore settings",229,575,166,tile,()=>Work(()=>Kit.Restore(),"Settings restored.",true));
+  bench=ActionAt("Run benchmark",407,575,173,tile,()=>Go(true));
+  play=ActionAt("Save & play",593,575,193,ice,()=>Go(false,true));
+  LabelAt(new Label(),"Single Player, Split Screen & Link Mode    /    Start.exe --link    /    Hold Shift to reopen setup",34,640,760,29,Color.FromArgb(175,189,222),14);
+  linkPlay=ActionAt("Link Mode",593,680,193,gold,()=>GoLink());
   timer.Interval=90;timer.Tick+=(s,e)=>Input();timer.Start();
   FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
   FormClosed+=(s,e)=>timer.Dispose();
@@ -89,10 +111,31 @@ sealed class Setup:Form {
  }
  void UpdateButtons(){
   bool ok=Kit.Ready;
-  play.Enabled=bench.Enabled=ok;
+  play.Enabled=bench.Enabled=linkPlay.Enabled=ok;
   install.Text=ok||File.Exists(Kit.Installer)&&File.ReadAllText(Kit.Installer)==Kit.Version?"Rebuild":File.Exists(Kit.Ini)?"Upgrade":"Build & install";
   restore.Enabled=Directory.Exists(Kit.Backup);
   if(File.Exists(Path.Combine(Kit.Game,"Jennifer_VGA")))step.Text="01    LOCAL COPY     /     LEAVE BLANK TO REUSE";
+ }
+ void SaveLan(bool required){
+  string pick=adapter.SelectedItem==null?"Any adapter   /   0.0.0.0":adapter.SelectedItem.ToString();
+  int slash=pick.LastIndexOf("   /   ");
+  string name=slash>0?pick.Substring(0,slash):"";
+  string bind=slash>0?pick.Substring(slash+7):"";
+  if(bind=="0.0.0.0"){name="";bind="";}
+  int n;if(!int.TryParse(port.Text,out n)||n<1024||n>65535)n=27015;
+  IPAddress ip;string peerIp=peer.Text.Trim();
+  if(!IPAddress.TryParse(peerIp,out ip)||ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork){
+    if(required)throw new IOException("Enter the other cabinet IPv4 address.");
+    peerIp=Kit.LinkValue("peer","192.168.0.2");
+  }else peerIp=ip.ToString();
+  string roleName=role.SelectedIndex==1?"host":role.SelectedIndex==2?"join":"auto";
+  if(File.Exists(Kit.Ini))Kit.SaveLink(name,bind,peerIp,n,roleName);
+ }
+ void GoLink(){
+  int s=display.SelectedIndex,p=preset.SelectedIndex,r=resolution.SelectedIndex,h=rate.SelectedIndex==1?120:60;
+  bool changed=p!=Read("coast",2)||s!=Kit.Number(Kit.Monitor,0)||r!=Read("resolution",2)||h!=Read("frame_rate",60);
+  if(File.Exists(Kit.Ini)&&p==Read("coast",2))p=-1;
+  Work(()=>{if(changed)Kit.Apply(s,p,r,h);SaveLan(true);Start.Launch("--link");},"Ready to drive");
  }
  void Go(bool test,bool launch=false){
   int s=display.SelectedIndex,p=preset.SelectedIndex,r=resolution.SelectedIndex,h=rate.SelectedIndex==1?120:60;
@@ -100,10 +143,10 @@ sealed class Setup:Form {
   bool changed=p!=Read("coast",2)||s!=Kit.Number(Kit.Monitor,0)||r!=Read("resolution",2)||h!=Read("frame_rate",60);
   if(File.Exists(Kit.Ini)&&p==Read("coast",2))p=-1;
   if(test||launch){
-    Work(()=>{if(changed)Kit.Apply(s,p,r,h);
+    Work(()=>{if(changed)Kit.Apply(s,p,r,h);SaveLan(false);
        if(launch)Start.Launch();else Kit.Status(Start.Test());},
        launch?"Ready to drive":"");
-  }else Work(()=>{Kit.Install(input,null,s,p,r,h);Kit.Graphics();},"Installation and graphics check complete. Choose Save & play or Run benchmark.");
+  }else Work(()=>{Kit.Install(input,null,s,p,r,h);Kit.Graphics();if(File.Exists(Kit.Ini))SaveLan(false);},"Installation and graphics check complete. Choose Save & play or Run benchmark.");
  }
  async void Work(Action task,string done,bool reload=false){
   if(busy)return;busy=true;status.ForeColor=ice;status.Text="Working...";timer.Stop();

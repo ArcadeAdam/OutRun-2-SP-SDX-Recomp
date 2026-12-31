@@ -49,3 +49,17 @@ Everything created during use stays under **Local**. Move the entire extracted f
 * For updates, close the game, back up Local and extract the new kit over the existing kit. Reopen setup and choose **Upgrade** or **Rebuild**. Leave the dump field empty to reuse verified local files, or select the original folder to repair modified files. Only listed game files are replaced during repair. User data is never part of a public build.
 * After a move or update, hold Shift while starting the kit. Leave the game folder field empty and choose **Verify**. The guide checks the local game files, required runtime files and settings. If it reports invalid settings, back up your INI and restore a known good snapshot before applying changes.
 * Keep Local private. **Never upload a configured installation**. Use the source ZIP for a repository and attach the clean portable ZIP to a release. See [BUILD.md](BUILD.md) and [NOTICE.md](NOTICE.md).
+
+## LAN Link Mode
+
+Two Windows PCs on the same home LAN can race as linked cabinets. Each PC runs one full-screen game and one local player. This reuses the original two-cabinet CommRace packets that Split Screen already exchanges on one PC.
+
+1. Install the same kit revision on both PCs. Use wired Ethernet when you can.
+2. Hold Shift, open setup, and pick the LAN adapter by name and IPv4 address. Enter the other cabinet's IPv4 address, UDP port (default **27015**), and role: **Host / P1**, **Join / P2**, or **Auto**.
+3. Allow inbound UDP 27015 on both Windows firewalls for private networks.
+4. Start **Link Mode** from the launcher, from setup, or with `Start.exe --link` (LaunchBox / BigBox can use that flag).
+5. Each player chooses a car and course on their own cabinet. The race starts when both cabinets are ready, as on the original link.
+
+If the peer is missing, the handshake times out (default 8 seconds) and that cabinet continues as normal Single Player. If the peer drops mid-race, the local player can keep driving; the remote car holds its last received state. Single Player and Split Screen are unchanged when Link Mode is not selected.
+
+Link settings are stored in `Local/OutRun.ini` under `[Link]`: `adapter`, `bind`, `peer`, `port`, `role`, `timeout`, `delay`. The pause menu **Arcade settings → LAN link** can change the adapter for the next launch.

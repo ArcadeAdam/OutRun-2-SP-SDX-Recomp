@@ -388,7 +388,7 @@ static SDL_GameController *g_pad[2];
 static SDL_Joystick *virtual_pad[2];
 /* Each window forwards only the nine mapped gameplay keys to station 2. */
 static int race_key(int i){
- if(!split_id)return SDL_GetKeyboardState(NULL)[current.keys[i]];
+ if(!SPLIT_LOCAL)return SDL_GetKeyboardState(NULL)[current.keys[i]];
  return split_id==2&&split_keyboard&&((pair->keys[0]|pair->keys[1])&(1L<<i));
 }
 #include "or2_pad_probe.h"
@@ -464,7 +464,7 @@ unsigned or2_axis(unsigned ch){
  int seat=ch/4;ch%=4;
  if(ch==3)return 32768;
  int active=driver_id();
- int dual=!split_id&&g_pad[0]&&g_pad[1]&&!current.shared;
+ int dual=!SPLIT_LOCAL&&!lan_link&&g_pad[0]&&g_pad[1]&&!current.shared;
  if(!dual && seat!=active)return ch?0:32768;
  SDL_GameController *pad=split_keyboard&&split_id==2?NULL:g_pad[pad_slot(seat)];
  int x=pad?SDL_GameControllerGetAxis(pad,current.stick?SDL_CONTROLLER_AXIS_RIGHTX:SDL_CONTROLLER_AXIS_LEFTX):0;
@@ -535,7 +535,7 @@ static void track_poll(int slot,int sync){
    if(pedal(pad,PAD_PREV+k)>threshold)held|=1u<<k;
  }
  unsigned press=held&~trackHeld[slot];trackHeld[slot]=held;
- if(split_id==2||sync||!press||held==3||slot!=pad_slot(driver_id())||!inRace()||g_pause_requested)return;
+ if((SPLIT_LOCAL&&split_id==2)||sync||!press||held==3||slot!=pad_slot(driver_id())||!inRace()||g_pause_requested)return;
  int now=or2_request>=0&&or2_request<15?or2_request:radioLive();
  int n=15+fileCount;
  if(now<0||now>=n)now=press==1?0:n-1;
@@ -547,7 +547,7 @@ static void pad_poll(void)
     unsigned held = 0;
     for (int i = 0; i < 2; i++) {
         int coin = 0;
-        if(split_id&&(i!=split_id-1||(split_id==2&&split_keyboard)))continue;
+        if(SPLIT_LOCAL&&(i!=split_id-1||(split_id==2&&split_keyboard)))continue;
         notice_pad(i);
         track_poll(i,0);
         if (g_pad[i]) {
@@ -557,13 +557,13 @@ static void pad_poll(void)
         if (coin && !coin_was[i]) g_cab.coins[0]++;
         coin_was[i] = coin;
     }
-    if(split_id==2&&split_keyboard){
+    if(SPLIT_LOCAL&&split_id==2&&split_keyboard){
        if(race_key(5))held|=CAB_P1_START;
        if(race_key(6))held|=CAB_P1_UP;
        if(race_key(7))held|=CAB_P1_DOWN;
        if(race_key(8))held|=CAB_P1_TRIGGER;
     }
-    if(split_id&&serial>0&&rd32(GVA(0x8303cf4))<=10){
+    if(SPLIT_LOCAL&&serial>0&&rd32(GVA(0x8303cf4))<=10){
         /* Let the host open the entry window before the second car joins. */
         int available=rd32(GVA(0x8303cf4))<=6;
         /* After standings, use the normal linked Start pulse for car selection. */
@@ -1072,7 +1072,7 @@ static void raw_mouse_publish(void)
 
 static void or2_keyboard(SDL_Keysym key,int down){
  SDL_Scancode sc=key.scancode?key.scancode:SDL_GetScancodeFromKey(key.sym);
- if(split_id){
+ if(SPLIT_LOCAL){
    if(split_keyboard)for(int i=0;i<9;i++)if(current.keys[i]==sc){
      if(down)InterlockedOr(&pair->keys[split_id-1],1L<<i);
      else InterlockedAnd(&pair->keys[split_id-1],~(1L<<i));
@@ -1094,7 +1094,7 @@ static void pump(void)
           prev=g_frame; SDL_Event evt;SDL_zero(evt);
           if(getenv("OR2_QA_CFG")&&getenv("OR2_TEST_START")){
             evt.type=SDL_CONTROLLERBUTTONDOWN;evt.cbutton.button=SDL_CONTROLLER_BUTTON_START;
-            if(split_id&&g_pad[split_id-1])evt.cbutton.which=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[split_id-1]));
+            if(SPLIT_LOCAL&&g_pad[split_id-1])evt.cbutton.which=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[split_id-1]));
           }else{evt.type=SDL_KEYDOWN;evt.key.keysym.sym=SDLK_ESCAPE;}
           SDL_PushEvent(&evt);
         }
@@ -1104,7 +1104,7 @@ static void pump(void)
         if(notice_event(&e))continue;
         switch (e.type) {
         case SDL_CONTROLLERBUTTONDOWN:
-            if(split_id&&(!g_pad[split_id-1]||e.cbutton.which!=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[split_id-1]))))break;
+            if(SPLIT_LOCAL&&(!g_pad[split_id-1]||e.cbutton.which!=SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad[split_id-1]))))break;
             if(e.cbutton.button==SDL_CONTROLLER_BUTTON_START&&inRace()){
                 if(getenv("OR2_PROBE"))fprintf(stderr,"[pause] controller Start at frame %u\n",g_frame);
                 g_pause_requested=1;return;
@@ -1216,7 +1216,7 @@ static void pump(void)
         case SDL_KEYDOWN: {
             if (e.key.repeat) break;
             if ((e.key.keysym.sym == SDLK_RETURN && (e.key.keysym.mod & KMOD_ALT) && !hc_custom) || hc_matches(HC_FULLSCREEN,e.key.keysym.sym)) {
-                if(split_id)break;
+                if(SPLIT_LOCAL)break;
                 Uint32 fl = SDL_GetWindowFlags(g_win.win);
                 int is_fs = (fl & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0;
                 SDL_SetWindowFullscreen(g_win.win, is_fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -1297,7 +1297,7 @@ void host_window_title(const char *title)
 int host_window_open(const char *title)
 {
 #ifdef HOTD4_DESKTOP_PAUSE
-    if(split_id)SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
+    if(SPLIT_LOCAL)SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
     input_options_load();
 #endif
     if (title && *title) snprintf(g_title, sizeof g_title, "%s", title);
@@ -1336,7 +1336,7 @@ int host_window_open(const char *title)
         return 0;
     }
 
-    if(split_id&&getenv("OR2_PROBE")&&getenv("OR2_VIRTUAL")){
+    if(SPLIT_LOCAL&&getenv("OR2_PROBE")&&getenv("OR2_VIRTUAL")){
       for(int i=0;i<2;i++){
         int n=getenv("OR2_RESCUE_TEST")?testPad(i):SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,6,15,0);
         if(n<0||!(virtual_pad[i]=SDL_JoystickOpen(n)))exit(24);
@@ -1409,7 +1409,7 @@ int host_window_open(const char *title)
     int monitor=env_int("OR2_SCREEN",0);
     if(monitor<0||monitor>=SDL_GetNumVideoDisplays())monitor=0;
     int splitX=SDL_WINDOWPOS_CENTERED_DISPLAY(monitor),splitY=splitX;
-    if(split_id&&(!hidden||getenv("OR2_LAYOUT"))){
+    if(SPLIT_LOCAL&&(!hidden||getenv("OR2_LAYOUT"))){
         SDL_Rect area;
         if(SDL_GetDisplayBounds(monitor,&area))return 0;
         dw=area.w/(split_vertical?2:1);dh=area.h/(split_vertical?1:2);
@@ -1418,6 +1418,7 @@ int host_window_open(const char *title)
         win_flags=(win_flags&~SDL_WINDOW_RESIZABLE)|SDL_WINDOW_BORDERLESS;
         title=split_id==1?"OutRun 2 SP | Versus P1":"OutRun 2 SP | Versus P2";
     }else if(!hidden){
+        if(lan_link)title=split_id==1?"OutRun 2 SP | Link P1":"OutRun 2 SP | Link P2";
         SDL_DisplayMode dm={0};
         if(SDL_GetDesktopDisplayMode(monitor,&dm)==0){
             dw=dm.w;dh=dm.h;
@@ -1431,7 +1432,7 @@ int host_window_open(const char *title)
     g_win.win = SDL_CreateWindow(title && *title ? title : "lindberghrecomp",
                                  splitX, splitY,
                                  dw, dh, win_flags);
-    if(!split_id&&!hidden&&!g_win.win&&bootDisplay==2){
+    if(!SPLIT_LOCAL&&!hidden&&!g_win.win&&bootDisplay==2){
         fprintf(stderr,"[arcade] exclusive mode failed, trying borderless\n");
         g_win.win=SDL_CreateWindow(title,splitX,splitY,dw,dh,win_flags|SDL_WINDOW_FULLSCREEN_DESKTOP);
     }
@@ -1458,10 +1459,10 @@ int host_window_open(const char *title)
         return 0;
     }
 #endif
-    if(split_id){
+    if(SPLIT_LOCAL){
        int ax,ay,aw,ah;SDL_GetWindowPosition(g_win.win,&ax,&ay);SDL_GetWindowSize(g_win.win,&aw,&ah);
        fprintf(stderr,"[split-layout] P%d x%d y%d %dx%d\n",split_id,ax,ay,aw,ah);
-    }
+    }else if(lan_link)fprintf(stderr,"[link] fullscreen cabinet %d\n",split_id);
     hc_init();
     if (!hidden) SDL_RaiseWindow(g_win.win);
     /* The desktop game draws its own configurable sight. Keep the OS cursor
@@ -1532,7 +1533,7 @@ static void APIENTRY splitGlError(GLenum source, GLenum type, GLuint id, GLenum 
 }
 static void splitGlInit(void)
 {
-    if (!split_id || !GLEW_KHR_debug || !glDebugMessageCallback || !glDebugMessageControl) return;
+    if (!SPLIT_LOCAL || !GLEW_KHR_debug || !glDebugMessageCallback || !glDebugMessageControl) return;
     const char *vendor = (const char *)glGetString(GL_VENDOR);
     if (!vendor || !strstr(vendor, "NVIDIA")) return;
     void *prior = NULL;
@@ -1732,7 +1733,7 @@ static void waitDeadlineLead(Uint64 next,Uint64 lead){
     }
 }
 static void waitDeadline(Uint64 next){
-    waitDeadlineLead(next,split_id?500:1000);
+    waitDeadlineLead(next,SPLIT_LOCAL?500:1000);
 }
 static Uint64 nextDeadline(void)
 {
@@ -1741,7 +1742,7 @@ static Uint64 nextDeadline(void)
     if (off || g_pace_fps <= 0) return 0;
     static Uint64 next;
     Uint64 f = SDL_GetPerformanceFrequency(), now = SDL_GetPerformanceCounter(), period = f / (Uint64)(g_pace_fps*(flowDouble?2:1));
-    if(split_id==2&&serial&&rd8(GVA(0x870b505))){
+    if(SPLIT_LOCAL&&split_id==2&&serial&&rd8(GVA(0x870b505))){
         Uint64 tick=splitTick;
         splitTick=0;
         if(tick&&tick<=now+period*2)next=tick;
@@ -1749,7 +1750,7 @@ static Uint64 nextDeadline(void)
     if (!next || now > next + period) next = now;      /* first frame, or fell behind: no catching up */
     Uint64 target=next;
     next += period;
-    if(split_id==1)splitTick=next;
+    if(SPLIT_LOCAL&&split_id==1)splitTick=next;
     return target;
 }
 static void pace(void){waitDeadline(nextDeadline());}
@@ -2163,7 +2164,7 @@ static void pause_text(HDC dc, HFONT font, int x, int y, const wchar_t *label, C
 #include "or2_flow.h"
 #include "or2_hdr.h"
 static void pausePresent(int w,int h){
-    if(!split_id&&hdr.state==PRESENT_SPLIT_SDR){
+    if(!SPLIT_LOCAL&&hdr.state==PRESENT_SPLIT_SDR){
         int limit=0;
         directSource=0;
         if(hdrPresent(w,h,&limit))return;
@@ -2600,8 +2601,8 @@ static int hotd4_pause_loop(int w, int h)
     pause_texture_setup(menu.panel);
     stop_motors();testResult=0;
     int entryTAA=0;
-    canRetry=inRace()&&(!pair||pair->racing[2-split_id]);canReturn=getenv("OR2_LAUNCHED")!=NULL;returnChoice=0;
-    if(!split_id){load_book();save_book();}draft=current;page=lostPads()?RESCUE:HOME;row=orListen=saveError=0;
+    canRetry=inRace()&&(!pair||lan_link||link_dropped()||pair->racing[2-split_id]);canReturn=getenv("OR2_LAUNCHED")!=NULL;returnChoice=0;
+    if(!SPLIT_LOCAL){load_book();save_book();}draft=current;page=lostPads()?RESCUE:HOME;row=orListen=saveError=0;
     ready = ready && pause_panel(&menu);
 
     int action = PAUSE_UNAVAILABLE;
@@ -2623,7 +2624,7 @@ static int hotd4_pause_loop(int w, int h)
         for(;;){
             SDL_Event e;
             qaDevices();
-            if(pair)split_wait_peer();
+            if(pair&&!lan_link)split_wait_peer();
             if(lostPads()&&lostPads()!=shownLost&&page!=QUIT_GAME){
                 page=RESCUE;row=orListen=saveError=0;stop_motors();
                 pause_panel(&menu);pause_draw(&menu);
@@ -2716,10 +2717,22 @@ static int hotd4_pause_loop(int w, int h)
             if(move)row=(row+move+or_count())%or_count();
             if(page==TIME_TRIAL){
                 taControl(move,back,select,delta);
-            }else if(!split_id&&page==HOME&&select&&row==or_count()-3-canReturn){
+            }else if(!SPLIT_LOCAL&&page==HOME&&select&&row==or_count()-3-canReturn){
                 quitRow=row;page=TIME_TRIAL;draft=current;row=taStage=taDelete=0;taScan();
             }else if(page==HOME&&select&&row==or_count()-2-canReturn){
                 quitRow=row;page=LENS;draft=current;row=0;
+            }else if(page==LINK){
+                int d=delta?delta:1;
+                if(back){draftLink=currentLink;page=ARCADE;row=quitRow;}
+                else if(row==0&&(select||delta))draftLink.role=(draftLink.role+3+d)%3;
+                else if(row==1&&(select||delta)&&linkAdCount){
+                  int cur=-1;for(int n=0;n<linkAdCount;n++)if(!strcmp(linkAds[n].ip,draftLink.bind))cur=n;
+                  cur=(cur+linkAdCount+d)%linkAdCount;
+                  strncpy(draftLink.adapter,linkAds[cur].name,LINK_NAME_MAX-1);
+                  strncpy(draftLink.bind,linkAds[cur].ip,LINK_IP_MAX-1);
+                }else if(row==3&&(select||delta)){draftLink.port+=d;if(draftLink.port<1024)draftLink.port=1024;if(draftLink.port>65535)draftLink.port=65535;}
+                else if(row==4&&(select||delta))draftLink.delay=(draftLink.delay+5+d)%5;
+                else if(row==6&&select){if(link_save(cfg,&draftLink)){currentLink=draftLink;page=ARCADE;row=quitRow;}else saveError=1;}
             }else if(page==LENS){
                 if(back){draft=current;page=HOME;row=quitRow;}
                 else if(row==0&&select){
@@ -2735,21 +2748,21 @@ static int hotd4_pause_loop(int w, int h)
                 }
             }else if(page==HOME&&select&&canRetry&&row==1){
                 quitRow=row;returnChoice=2;page=QUIT_GAME;row=0;
-            }else if(page==HOME&&select&&row==canRetry+(split_id?1:10)){
+            }else if(page==HOME&&select&&row==canRetry+(SPLIT_LOCAL?1:10)){
                 quitRow=row;page=COAST;row=0;draft=current;
-            }else if(split_id&&page==HOME&&select&&row==canRetry+2){
+            }else if(SPLIT_LOCAL&&page==HOME&&select&&row==canRetry+2){
                 quitRow=row;page=PERFORMANCE;row=0;draft=current;benchWindow=0;
             }else if(page==PERFORMANCE&&(back||row!=3||!select)){
                 if(back){draft=current;page=HOME;row=quitRow;}
                 else if(row==0&&(select||delta))draft.refresh^=1;
                 else if(row==1&&(select||delta))benchWindow=(benchWindow+3+(delta?delta:1))%3;
                 else if(row==2&&select){InterlockedIncrement(&pair->resetStats);benchWindow=0;page=HOME;row=0;draft=current;}
-            }else if(split_id&&page==HOME&&select&&row-canRetry>=3&&row-canRetry<=5){
+            }else if(SPLIT_LOCAL&&page==HOME&&select&&row-canRetry>=3&&row-canRetry<=5){
                 quitRow=row;
                 page=row-canRetry==3?FEEDBACK:row-canRetry==4?MIXER:RADIO;
                 if(page==RADIO){radioTrack=radioLive();if(radioTrack<0||radioTrack>=15+fileCount)radioTrack=0;}
                 row=0;draft=current;testResult=0;
-            }else if(split_id&&page==HOME){
+            }else if(SPLIT_LOCAL&&page==HOME){
                 if(back||(select&&row==0))break;
                 if(select){quitRow=row;returnChoice=row==7+canRetry&&canReturn;page=QUIT_GAME;row=0;}
             }else if(page==COAST&&row==13&&select){
@@ -2762,7 +2775,8 @@ static int hotd4_pause_loop(int w, int h)
                 memcpy(draft.advanced,current.advanced,sizeof draft.advanced);draft.advanced[2]=entryTAA;page=COAST;row=13;
             }else if(back){
                 if(page==HOME)break;
-                row=(page==QUIT_GAME||page==COAST||split_id)?quitRow:canRetry+(page>=ARCADE?page-ARCADE+7:page==RADIO?6:page==RELOAD?1:page==FEEDBACK?4:page==TUBE?5:page);stop_motors();page=HOME;draft=current;
+                if(page==LINK){draftLink=currentLink;page=ARCADE;row=quitRow;}
+                else {row=(page==QUIT_GAME||page==COAST||SPLIT_LOCAL)?quitRow:canRetry+(page>=ARCADE?page-ARCADE+7:page==RADIO?6:page==RELOAD?1:page==FEEDBACK?4:page==TUBE?5:page);stop_motors();page=HOME;draft=current;}
             }else if(page==HOME){
                 if(select){if(!row)break;quitRow=row;row-=canRetry;returnChoice=canReturn&&row==13;page=row==4?FEEDBACK:row==5?TUBE:row==6?RADIO:row>=10?QUIT_GAME:row>=7?ARCADE+row-7:row;if(page==RADIO){int now=radioLive();radioTrack=now>=0?now:0;}row=0;draft=current;testResult=0;}
             }else if(page==QUIT_GAME||page==RELOAD){
@@ -2786,12 +2800,13 @@ static int hotd4_pause_loop(int w, int h)
                   glProgramEnvParameter4fARB(GL_FRAGMENT_PROGRAM_ARB,31,or2_bloom,0,0,0);
                   page=((page==VIDEO||page==ARCADE)&&pending())?RELOAD:HOME;row=0;
                 }
-            }else if(select && row==or_count()-2){
+            }else if(select && row==or_count()-2 && page!=LINK){
                 if(page==DETAIL)memset(draft.detail,0,sizeof draft.detail);
                 if(page==ADVANCED)memset(draft.advanced,0,sizeof draft.advanced);
                 if(page==COAST)coastPreset(&draft,draft.style);
                 if(page==VIDEO){draft.resolution=defaults.resolution;draft.bloom=draft.sun=10;selectAA(raceAA(&defaults));draft.af=4;draft.reflect=2;draft.display=defaults.display;draft.refresh=0;}
                 if(page==ARCADE){draft.freeplay=defaults.freeplay;draft.level=defaults.level;draft.bonus=0;draft.region=defaults.region;draft.autoskip=defaults.autoskip;}
+                if(page==LINK)link_defaults(&draftLink);
                 if(page==MIXER){draft.music=draft.motor=draft.voices=draft.effects=draft.sensitivity=100;draft.ramp=defaults.ramp;}
                 if(page==FEEDBACK){draft.force=defaults.force;draft.vibration=defaults.vibration;memcpy(draft.haptic,defaults.haptic,sizeof draft.haptic);if(!pair)draft.shared=0;}
                 if(page==TUBE){draft.crt=0;draft.intensity=10;}
@@ -2820,6 +2835,7 @@ static int hotd4_pause_loop(int w, int h)
                     if(row==2)draft.bonus=(draft.bonus+65+d*5)%50-15;
                     if(row==3)draft.region=(draft.region+3+d)%3;
                     if(row==4)draft.autoskip^=1;
+                    if(row==5&&select){quitRow=row;page=LINK;row=0;draftLink=currentLink;linkAdCount=link_list_adapters(linkAds,LINK_ADAPTER_MAX);}
                 }else if(page==MIXER){
                     int *values[]={&draft.music,&draft.motor,&draft.voices,&draft.effects,&draft.sensitivity,&draft.ramp};
                     if(row<6){
@@ -2923,9 +2939,9 @@ static void frame_gl(void *arg)
     }
 #endif
     extern void or2_music_active(int);or2_music_active(playing()>=0);
-    if(split_id&&g_frame%150==0&&getenv("OR2_PROBE"))fprintf(stderr,"[vs-input] f%u mask%ld gas%u\n",g_frame,pair->keys[0]|pair->keys[1],or2_axis(1));
+    if(SPLIT_LOCAL&&g_frame%150==0&&getenv("OR2_PROBE"))fprintf(stderr,"[vs-input] f%u mask%ld gas%u\n",g_frame,pair->keys[0]|pair->keys[1],or2_axis(1));
     if(pair)InterlockedExchange(&pair->racing[split_id-1],inRace());
-    split_log();taEnd(rd32(GVA(0x8303cf4)));driver_tick();finish_pair();if(!split_id)record_frame();
+    split_log();taEnd(rd32(GVA(0x8303cf4)));driver_tick();finish_pair();if(!SPLIT_LOCAL)record_frame();
     if(pair&&pair->rate)current.refresh=pair->rate==120;
     if(pair&&pair->details){LONG d=pair->details;for(int j=0;j<5;j++)current.detail[j]=(d>>(2*j))&3;}
     sceneUpdate();radioTick();or2_sink_poll(0);
@@ -2984,13 +3000,14 @@ static void frame_gl(void *arg)
 
 #ifdef HOTD4_DESKTOP_PAUSE
         if(lostPads())g_pause_requested=1;
-        if(g_pause_requested&&pair&&InterlockedCompareExchange(&pair->pause,split_id,0)!=0)g_pause_requested=0;
+        if(g_pause_requested&&pair&&!lan_link&&InterlockedCompareExchange(&pair->pause,split_id,0)!=0)g_pause_requested=0;
+        if(lan_link)link_set_paused(g_pause_requested||(pair&&pair->pause));
         if (g_pause_requested) {
             g_pause_requested = 0;
             if(pair){InterlockedExchange(&pair->keys[0],0);InterlockedExchange(&pair->keys[1],0);}
             segaapi_pause_output(1);
             host_audio_pause_devices(1);
-            if(hdr.child&&(split_id||hdr.state!=PRESENT_SPLIT_SDR))ShowWindow(hdr.child,SW_HIDE);
+            if(hdr.child&&(SPLIT_LOCAL||hdr.state!=PRESENT_SPLIT_SDR))ShowWindow(hdr.child,SW_HIDE);
             flowReset();flowDouble=0;seatPrevious=0;
             coast.taa=0;
             int action = hotd4_pause_loop(win_w, win_h);
@@ -3008,6 +3025,7 @@ static void frame_gl(void *arg)
               if(action==MAIN_MENU||action==RETURN_TO_START)split_close();
               InterlockedExchange(&pair->pause,0);
             }
+            if(lan_link)link_set_paused(0);
             if (action == RETURN_TO_START) {
                 fprintf(stderr,"[or2] return to launcher, seat %d\n",split_id);
                 exit(76);
@@ -3038,7 +3056,7 @@ static void frame_gl(void *arg)
         /* As in split mode, finishFull() joins the previous full image before
            touching DXGI. Let the next GL scene use the second SDR surface
            while the first one waits for the 120 Hz presentation deadline. */
-        allowOverlap=limit&&flowDouble&&(split_id||!env_int("OR2_SYNC_PRESENT",0));
+        allowOverlap=limit&&flowDouble&&(SPLIT_LOCAL||!env_int("OR2_SYNC_PRESENT",0));
         if(!hdrPresent(win_w,win_h,&limit)){
             if(directSource)or2_fxaa(directSource,0);
             if(limit){glFlush();pace();}

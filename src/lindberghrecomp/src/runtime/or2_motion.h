@@ -70,7 +70,7 @@ static int outputReadback(void){
 }
 static void drawOutput(GLuint mid){
  directSource=0;
- if(split_id&&flowDouble&&hdr.state==PRESENT_SPLIT_SDR&&hdr.w==or2_w&&hdr.h==or2_h&&
+ if(SPLIT_LOCAL&&flowDouble&&hdr.state==PRESENT_SPLIT_SDR&&hdr.w==or2_w&&hdr.h==or2_h&&
     trackNotice<0&&cardShown<0&&!g_pause_requested&&!outputReadback()&&!getenv("OR2_LEGACY_BLIT")){
   directSource=mid?mid:or2_resolved;
  }
@@ -86,7 +86,7 @@ static void flowInterpose(void){
  if(flowWarm<30){++flowWarm;return;}
  if(flow.prior+1!=g_frame)return;
  flowNoOutput=hdr.state<=0;
- if(pair){
+ if(pair&&!lan_link){
   /* Each side can have a different local frame index. Use the same
      link packet for the first half-step, never an extra game tick. */
   int i=split_id-1;
