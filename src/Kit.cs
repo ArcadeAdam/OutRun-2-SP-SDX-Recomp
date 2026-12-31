@@ -207,7 +207,9 @@ static class Kit {
           if(addr.Address.AddressFamily!=AddressFamily.InterNetwork)continue;
           string ip=addr.Address.ToString();
           if(ip.StartsWith("169.254."))continue;
-          list.Add(nic.Name+"   /   "+ip);
+          string name=nic.Name??"";
+          if(name.Length>28)name=name.Substring(0,25)+"...";
+          list.Add(name+"   /   "+ip);
         }
       }
     }catch{}

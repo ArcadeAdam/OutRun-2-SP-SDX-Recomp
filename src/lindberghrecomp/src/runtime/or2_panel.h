@@ -130,6 +130,7 @@ static const wchar_t *or_label(int i,wchar_t *v){
   if(i==1){
     if(draftLink.adapter[0])MultiByteToWideChar(CP_UTF8,0,draftLink.adapter,-1,v,64);
     else wcscpy(v,L"Any adapter");
+    if(wcslen(v)>22){v[19]=0;wcscat(v,L"...");}
   }
   if(i==2)MultiByteToWideChar(CP_UTF8,0,draftLink.peer,-1,v,64);
   if(i==3)swprintf(v,64,L"%d",draftLink.port);
@@ -210,6 +211,13 @@ static void bandValue(HDC dc,HFONT item,int y,const wchar_t *text,COLORREF color
      if(fit){SelectObject(dc,fit);GetTextExtentPoint32W(dc,text,len,&size);}
    }
  }
+ wchar_t clipped[64];wcscpy(clipped,text);
+ while(size.cx>168&&wcslen(clipped)>3){
+   size_t n=wcslen(clipped);clipped[n-1]=0;
+   if(n>4){clipped[n-2]=L'.';clipped[n-3]=L'.';clipped[n-4]=L'.';}
+   GetTextExtentPoint32W(dc,clipped,wcslen(clipped),&size);
+ }
+ text=clipped;len=(int)wcslen(clipped);
  HFONT face=fit?fit:item;
  int cy=bandTextY(dc,face,y);
  pause_text(dc,face,PANEL_W-157-size.cx/2,cy,text,color);
@@ -245,7 +253,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  if(page==PAD)pause_text(dc,hint,34,98,L"Start pauses and resumes a race",ice);
  if(page==TUBE)pause_text(dc,hint,34,98,L"Applied on resume",ice);
  if(page==ARCADE)pause_text(dc,hint,34,98,row==0||row==3?L"Restart for free play or region":row==4?L"BEFORE YOU START    /    Motion notice":row==5?L"Choose the adapter used for cabinet link":L"Race settings apply next run",ice);
- if(page==LINK)pause_text(dc,hint,34,98,L"Saved for the next Link Mode launch",ice);
+ if(page==LINK)pause_text(dc,hint,34,98,row==1?L"Left / right chooses the LAN adapter":L"Saved for the next Link Mode launch",ice);
  if(page==MIXER)pause_text(dc,hint,34,98,row==5?L"Time to full steering lock":L"Applied on resume",ice);
  if(page==RECORDS)pause_text(dc,hint,34,98,recordError?L"Cannot save local records":L"Local bests    /    All difficulties",recordError?gold:ice);
  if(SPLIT_LOCAL&&page==HOME){
@@ -303,7 +311,7 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
     pause_text(dc,item,51,cy,label,on?navy:white);
     if(v[0]){
       bandValue(dc,item,y,v,on?navy:ice);
-      if((page>=FEEDBACK&&page!=RECORDS&&!(page==LENS&&!i))||page==VIDEO||(page==PAD&&i<2)){
+      if((page>=FEEDBACK&&page!=RECORDS&&!(page==LENS&&!i))||page==VIDEO||page==LINK||(page==PAD&&i<2)){
         pause_text(dc,item,W-259,cy,L"<",on?navy:ice);pause_text(dc,item,W-69,cy,L">",on?navy:ice);
       }
     }else if(on)pause_text(dc,item,W-69,cy,L">",navy);

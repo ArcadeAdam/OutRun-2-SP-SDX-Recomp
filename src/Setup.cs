@@ -31,7 +31,7 @@ sealed class Setup:Form {
   c.Bounds=new Rectangle(px(x),px(y),px(w),px(h));Controls.Add(c);return c;
  }
  Label LabelAt(Label c,string text,int x,int y,int w,int h,Color ink,int size=15){
-  c.UseMnemonic=false;c.Text=text;c.ForeColor=ink;c.Font=Face(size,true);c.TextAlign=ContentAlignment.MiddleLeft;
+  c.UseMnemonic=false;c.Text=text;c.ForeColor=ink;c.Font=Face(size,true);c.TextAlign=ContentAlignment.MiddleLeft;c.AutoEllipsis=true;
   return Place(c,x,y,w,h);
  }
  Button ActionAt(string text,int x,int y,int w,Color color,Action action){
@@ -80,7 +80,7 @@ sealed class Setup:Form {
   for(int i=0;i<adapters.Length;i++)if(savedBind.Length>0&&adapters[i].EndsWith(savedBind))adapterPick=i;
   LabelAt(new Label(),"ADAPTER",34,392,360,22,ice,14);
   adapter.DropDownStyle=ComboBoxStyle.DropDownList;adapter.Font=Face(14,true);adapter.FlatStyle=FlatStyle.Flat;
-  adapter.BackColor=tile;adapter.ForeColor=Color.White;adapter.Items.AddRange(adapters);
+  adapter.BackColor=tile;adapter.ForeColor=Color.White;adapter.Items.AddRange(adapters);adapter.DropDownWidth=px(520);
   adapter.SelectedIndex=Math.Max(0,Math.Min(adapters.Length-1,adapterPick));Place(adapter,34,414,360,32);
   LabelAt(new Label(),"ROLE",408,392,140,22,ice,14);
   role.DropDownStyle=ComboBoxStyle.DropDownList;role.Font=Face(14,true);role.FlatStyle=FlatStyle.Flat;
@@ -99,7 +99,7 @@ sealed class Setup:Form {
   restore=ActionAt("Restore settings",229,575,166,tile,()=>Work(()=>Kit.Restore(),"Settings restored.",true));
   bench=ActionAt("Run benchmark",407,575,173,tile,()=>Go(true));
   play=ActionAt("Save & play",593,575,193,ice,()=>Go(false,true));
-  LabelAt(new Label(),"Single Player, Split Screen & Link Mode    /    Start.exe --link    /    Hold Shift to reopen setup",34,640,760,29,Color.FromArgb(175,189,222),14);
+  LabelAt(new Label(),"Link Mode: Start.exe --link     /     Hold Shift to reopen setup",34,640,760,29,Color.FromArgb(220,236,245),14);
   linkPlay=ActionAt("Link Mode",593,680,193,gold,()=>GoLink());
   timer.Interval=90;timer.Tick+=(s,e)=>Input();timer.Start();
   FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};

@@ -90,14 +90,27 @@ static int hit(int x,int y){
  return -1;
 }
 static void fit(HDC d,int x,int y,int sz,int width,COLORREF c,const wchar_t *s){
- SIZE m;
+ SIZE m;wchar_t clipped[96];
+ wcsncpy(clipped,s,95);clipped[95]=0;
  while(sz>14){
    HFONT f=CreateFontW(-sz,0,0,0,900,1,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
-   HFONT old=SelectObject(d,f);GetTextExtentPoint32W(d,s,wcslen(s),&m);
+   HFONT old=SelectObject(d,f);GetTextExtentPoint32W(d,clipped,wcslen(clipped),&m);
    SelectObject(d,old);DeleteObject(f);if(m.cx<=width)break;
    --sz;y+=sz%2;
  }
- label(d,x,y,sz,1,c,s);
+ HFONT f=CreateFontW(-sz,0,0,0,900,1,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
+ HFONT old=SelectObject(d,f);GetTextExtentPoint32W(d,clipped,wcslen(clipped),&m);
+ while(m.cx>width&&wcslen(clipped)>3){
+   size_t n=wcslen(clipped);clipped[n-1]=0;
+   if(n>4){clipped[n-2]=L'.';clipped[n-3]=L'.';clipped[n-4]=L'.';}
+   GetTextExtentPoint32W(d,clipped,wcslen(clipped),&m);
+ }
+ SelectObject(d,old);DeleteObject(f);
+ label(d,x,y,sz,1,c,clipped);
+}
+static void shortName(wchar_t *out,int max,const char *utf8){
+ MultiByteToWideChar(CP_UTF8,0,utf8&&*utf8?utf8:"Any adapter",-1,out,max);
+ if((int)wcslen(out)>28){out[25]=0;wcscat(out,L"...");}
 }
 #define SLATE RGB(38,44,87)
 static void panel(HDC d,int x,int y,int w,int h,COLORREF c){
@@ -234,14 +247,16 @@ static void draw(HDC d){
     wchar_t linkValue[80];
     if(sub==LINK){
       if(i==0)value=linkCfg.role==1?L"Host  /  P1":linkCfg.role==2?L"Join  /  P2":L"Auto";
-      else if(i==1){MultiByteToWideChar(CP_UTF8,0,linkAdCount?linkAds[linkAd].name:"Any adapter",-1,linkValue,80);value=linkValue;}
+      else if(i==1){shortName(linkValue,80,linkAdCount?linkAds[linkAd].name:"Any adapter");value=linkValue;}
       else if(i==2){MultiByteToWideChar(CP_UTF8,0,linkCfg.peer,-1,linkValue,80);value=linkValue;}
       else if(i==3){swprintf(linkValue,80,L"%d",linkCfg.port);value=linkValue;}
       else if(i==4){swprintf(linkValue,80,L"%d",linkCfg.delay);value=linkValue;}
     }
     if(value){
       swprintf(s,128,L"<  %ls  >",value);
-      fit(d,sub==PROFILES?251:w-206,y+14,24,sub==PROFILES?260:184,on?NAVY:ICE,s);
+      int vx=sub==PROFILES?251:sub==LINK?w-268:w-206;
+      int vw=sub==PROFILES?260:sub==LINK?(w-28-vx):184;
+      fit(d,vx,y+14,sub==LINK?20:24,vw,on?NAVY:ICE,s);
     }else if(on)label(d,w-71,y+8,32,1,NAVY,L">");
  }
  if(sub==SPLIT){
@@ -263,14 +278,14 @@ static void draw(HDC d){
       swprintf(s,128,L"%u km/h",oldPeak);label(d,675,435,28,1,ICE,s);
     }else label(d,675,281,24,1,WHITE,L"No records yet");
  }
- const wchar_t *hint=sub==START?(row==3?L"Choose drivers and view records":row==4?L"Return to desktop":row==2?L"Two cabinets on this LAN":row?L"Two players   /   One screen":L"Classic arcade modes"):
-   sub==LINK?(row==5?L"Looks for the other cabinet, then falls back to Single Player":row==2?L"Type the other cabinet IPv4 address":L"Choose the adapter, role and peer"):
+ const wchar_t *hint=sub==START?(row==3?L"Choose drivers and view records":row==4?L"Return to desktop":row==2?L"Two PCs on this LAN. Falls back to solo if needed.":row?L"Two players   /   One screen":L"Classic arcade modes"):
+   sub==LINK?(row==5?L"Connect, or continue in Single Player":row==2?L"Type the other cabinet IPv4 address":row==1?L"Pick the Ethernet or Wi-Fi adapter":L"Choose the adapter, role and peer"):
    sub==SPLIT?(row==3?L"← →   Best of 3 or 5     /     A   Start cup":row==2?L"One race with a rematch option":L"Choose the layout and controls"):
    sub==EDIT_NAME?L"Type a name or choose letters.  _   Space":
    sub==PROFILES?(row==3?L"Shared records are kept separately":L"← →   Select driver     /     A   Rename"):L"";
  if(bad)hint=keyboard?L"Connect a gamepad for Player 1.":L"Connect two pads or choose Keyboard.";
  if(saveFailed||readOnly)hint=readOnly?L"Profile file unreadable. Session only.":L"Save failed. Changes in memory only.";
- if(*hint)label(d,78,sub==STANDINGS?625:610,19,0,bad||readOnly||saveFailed?GOLD:ICE,hint);
+ if(*hint)fit(d,78,sub==STANDINGS?625:610,19,1120,bad||readOnly||saveFailed?GOLD:ICE,hint);
  label(d,76,678,19,0,WHITE,sub==EDIT_NAME?L"Enter   Save      A   Select      X   Delete      Esc / B   Cancel":
    sub==STANDINGS?L"↑ ↓   Choose           Enter / A   Select           Esc / B   Start menu":sub?L"← →   Change           Enter / A   Select           Esc / B   Back":L"↑ ↓   Choose           Enter / A   Select           Esc / B   Exit");
  swprintf(s,128,L"%d  GAMEPAD%ls CONNECTED",pads,pads==1?L"":L"S");
