@@ -77,9 +77,9 @@ static int rows(void){
  const int count[]={5,5,5,42,2,7};
  return count[sub];
 }
-static int ry(int n){return sub==STANDINGS?484+n*74:sub==START?176+n*72:204+n*76;}
-static int rh(void){return sub==START?64:62;}
-static int rw(int n){return sub==STANDINGS?623:sub==PROFILES?551:665-(ry(n)-204)*2/3;}
+static int ry(int n){return sub==STANDINGS?484+n*74:sub==START?176+n*72:sub==LINK?186+n*56:204+n*76;}
+static int rh(void){return sub==START?64:sub==LINK?48:62;}
+static int rw(int n){return sub==STANDINGS?623:sub==PROFILES?551:sub==LINK?700-(ry(n)-186)/5:665-(ry(n)-204)*2/3;}
 static int hit(int x,int y){
  if(sub==EDIT_NAME){
    if(x>=80&&x<580&&y>=287&&y<511)return (y-287)/56*10+(x-80)/50;
@@ -240,7 +240,7 @@ static void draw(HDC d){
       int x=70-11*j;POINT z[]={{x,y},{x-7,y},{x-41,y+h},{x-34,y+h}};
       polyInk(d,z,4,j==0?PINK:j==1?RGB(255,153,43):ICE);
     }
-    label(d,96,y+10,sub?30:37,1,on?NAVY:WHITE,name);
+    label(d,96,y+(sub==LINK?8:10),sub==LINK?26:sub?30:37,1,on?NAVY:WHITE,name);
     const wchar_t *value=NULL;
     if(sub==SPLIT)value=i==0?(vertical?L"Vertical":L"Horizontal"):i==1?(keyboard?L"Keyboard":L"Gamepad"):i==3?(bestFive?L"Best of 5":L"Best of 3"):NULL;
     if(sub==PROFILES&&i<2)value=seat(i)->name;
@@ -254,9 +254,10 @@ static void draw(HDC d){
     }
     if(value){
       swprintf(s,128,L"<  %ls  >",value);
-      int vx=sub==PROFILES?251:sub==LINK?w-268:w-206;
+      int vx=sub==PROFILES?251:sub==LINK?(w>520?w-268:280):w-206;
       int vw=sub==PROFILES?260:sub==LINK?(w-28-vx):184;
-      fit(d,vx,y+14,sub==LINK?20:24,vw,on?NAVY:ICE,s);
+      if(vw<80)vw=80;
+      fit(d,vx,y+(sub==LINK?10:14),sub==LINK?20:24,vw,on?NAVY:ICE,s);
     }else if(on)label(d,w-71,y+8,32,1,NAVY,L">");
  }
  if(sub==SPLIT){
@@ -285,7 +286,7 @@ static void draw(HDC d){
    sub==PROFILES?(row==3?L"Shared records are kept separately":L"← →   Select driver     /     A   Rename"):L"";
  if(bad)hint=keyboard?L"Connect a gamepad for Player 1.":L"Connect two pads or choose Keyboard.";
  if(saveFailed||readOnly)hint=readOnly?L"Profile file unreadable. Session only.":L"Save failed. Changes in memory only.";
- if(*hint)fit(d,78,sub==STANDINGS?625:610,19,1120,bad||readOnly||saveFailed?GOLD:ICE,hint);
+ if(*hint)fit(d,78,sub==STANDINGS?625:sub==LINK?612:610,19,1120,bad||readOnly||saveFailed?GOLD:ICE,hint);
  label(d,76,678,19,0,WHITE,sub==EDIT_NAME?L"Enter   Save      A   Select      X   Delete      Esc / B   Cancel":
    sub==STANDINGS?L"↑ ↓   Choose           Enter / A   Select           Esc / B   Start menu":sub?L"← →   Change           Enter / A   Select           Esc / B   Back":L"↑ ↓   Choose           Enter / A   Select           Esc / B   Exit");
  swprintf(s,128,L"%d  GAMEPAD%ls CONNECTED",pads,pads==1?L"":L"S");
