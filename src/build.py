@@ -39,7 +39,7 @@ for name,(expected,edits) in json.loads((src/'adapt.json').read_text()).items():
     path.write_text(''.join(rows), encoding='utf-8', newline='\n')
 shutil.copyfile(src/'or2_culling.h',gen/'or2_culling.h')
 sources = [src/x for x in (src/'objects.txt').read_text().splitlines()] + sorted(gen.glob('*.c'))
-if len(sources) != 61:
+if len(sources) != 63:
     raise ValueError('Incorrect translation unit count')
 common = ['-O2','-ffp-contract=off','-I',prefix/'include/SDL2','-I',prefix/'include/AL']
 def compile_unit(pair):
@@ -58,10 +58,12 @@ with ThreadPoolExecutor(max_workers=min(6,os.cpu_count() or 2)) as pool:
 print('Linking game and launcher',flush=True)
 subprocess.run([gcc,*objects,'-o',out/'or2.exe','-Wl,--stack,268435456','-static-libgcc',
                '-lSDL2','-lz','-lole32','-lwindowscodecs','-lglew32','-lopenal',
-               '-lopengl32','-lwinpthread','-lgdi32','-luuid','-lshell32','-lcomdlg32'],check=True)
-subprocess.run([gcc,*common,src/'games/or2/src/launcher.c','-o',out/'OutRun-Launcher.exe',
+               '-lopengl32','-lwinpthread','-lgdi32','-luuid','-lshell32','-lcomdlg32',
+               '-lws2_32','-liphlpapi','-ldinput8','-ldxguid'],check=True)
+subprocess.run([gcc,*common,src/'games/or2/src/launcher.c',src/'lindberghrecomp/src/runtime/or2_link.c',
+               '-o',out/'OutRun-Launcher.exe',
                '-municode','-mwindows','-static-libgcc','-lSDL2','-lgdi32','-lshell32','-lole32',
-               '-lwindowscodecs','-luuid','-lmsimg32'],check=True)
+               '-lwindowscodecs','-luuid','-lmsimg32','-lws2_32','-liphlpapi'],check=True)
 for name in ['glew32','libgcc_s_seh-1','libopenal-1','libstdc++-6','libwinpthread-1','libz-1','SDL2']:
     shutil.copyfile(bin/(name+'.dll'),out/(name+'.dll'))
 shutil.copyfile(rt/'src/runtime/smaa/LICENSE.txt',out/'SMAA-LICENSE.txt')

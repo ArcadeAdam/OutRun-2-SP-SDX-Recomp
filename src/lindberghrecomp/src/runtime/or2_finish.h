@@ -27,7 +27,7 @@ static void driver_tick(void){
    }
  }
  if(!raceSheet)return;
- int index=split_id==2;
+ int index=SPLIT_LOCAL&&split_id==2;
  RaceLane *out=&raceSheet->lane[index];
  unsigned mode=rd32(GVA(0x8303cf4));
  if(mode==15){
@@ -68,7 +68,7 @@ static void driver_tick(void){
  discard_stint();
 }
 static void finish_pair(void){
- if(pair&&raceSheet&&split_id==1&&InterlockedCompareExchange(&raceSheet->lane[0].ready,0,0)
+ if(pair&&!lan_link&&raceSheet&&split_id==1&&InterlockedCompareExchange(&raceSheet->lane[0].ready,0,0)
     &&InterlockedCompareExchange(&raceSheet->lane[1].ready,0,0))exit(77);
 }
 #endif

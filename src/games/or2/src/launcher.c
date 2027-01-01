@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <stdio.h>
 #include <wchar.h>
+#include <string.h>
 static int probe;
 static const wchar_t *title=L"OutRun 2 SP";
 static int warn(const wchar_t *s){
@@ -23,7 +24,8 @@ static int runSession(int action){
  swprintf(exe,MAX_PATH,L"%ls\\or2.exe",base);
  *wcsrchr(base,L'\\')=0;
  swprintf(cwd,MAX_PATH,L"%ls\\test\\disk0\\Jennifer",base);
- if(action==1){
+ if(action==1||action==3){
+   if(action==3)SetEnvironmentVariableW(L"OR2_LINK",L"1");
    wchar_t sys[MAX_PATH],command[]=L"cmd.exe /d /c call \"Start OutRun 2 SP.cmd\"";
    GetSystemDirectoryW(sys,MAX_PATH);wcscat(sys,L"\\cmd.exe");
    PROCESS_INFORMATION pi={0};STARTUPINFOW si={0};si.cb=sizeof si;
@@ -32,6 +34,7 @@ static int runSession(int action){
    collectSolo();loadGarage(1);
    DWORD status=1;GetExitCodeProcess(pi.hProcess,&status);CloseHandle(pi.hProcess);
    if(status==SHOW_START_MENU)return SHOW_START_MENU;
+   SetEnvironmentVariableW(L"OR2_LINK",NULL);
    return status?warn(L"Spelet avslutades oväntat. Se runtime.log."):0;
  }
  SetEnvironmentVariableW(L"OR2_VERTICAL",vertical?L"1":NULL);
@@ -101,13 +104,15 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE prev,LPWSTR args,int show){
  wchar_t nvram[1024]={0},trigger[64]={0};
  GetEnvironmentVariableW(L"LINDBERGH_NVRAM",nvram,1024);
  GetEnvironmentVariableW(L"OR2_MENU_TEST",trigger,64);
+ int forceLink=args&&wcsstr(args,L"--link");
  for(;;){
    /* Do not leak cabinet identity, pad ownership or a versus save into solo. */
-   const wchar_t *keys[]={L"OR2_PAIR",L"OR2_SEAT",L"OR2_VERTICAL",L"OR2_KEYBOARD",L"OR2_FULL",NULL};
+   const wchar_t *keys[]={L"OR2_PAIR",L"OR2_SEAT",L"OR2_VERTICAL",L"OR2_KEYBOARD",L"OR2_FULL",L"OR2_LINK",NULL};
    for(int i=0;keys[i];i++)SetEnvironmentVariableW(keys[i],NULL);
    SetEnvironmentVariableW(L"LINDBERGH_NVRAM",*nvram?nvram:NULL);
    SetEnvironmentVariableW(L"OR2_MENU_TEST",*trigger?trigger:NULL);
-   int action=menu();
+   int action=forceLink?3:menu();
+   forceLink=0;
    if(action<0)return warn(L"Kunde inte öppna startmenyn.");
    if(!action)return 0;
    if(!openSheet())return warn(L"Kunde inte öppna resultatlistan.");

@@ -96,6 +96,10 @@
 !/src/lindberghrecomp/src/runtime/or2_guide.h
 !/src/lindberghrecomp/src/runtime/or2_hdr.h
 !/src/lindberghrecomp/src/runtime/or2_lens.h
+!/src/lindberghrecomp/src/runtime/or2_link.c
+!/src/lindberghrecomp/src/runtime/or2_link.h
+!/src/lindberghrecomp/src/runtime/or2_ffb.c
+!/src/lindberghrecomp/src/runtime/or2_ffb.h
 !/src/lindberghrecomp/src/runtime/or2_gpu.h
 !/src/lindberghrecomp/src/runtime/or2_maps.h
 !/src/lindberghrecomp/src/runtime/or2_motion.h

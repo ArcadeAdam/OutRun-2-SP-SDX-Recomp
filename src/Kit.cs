@@ -7,6 +7,8 @@ using System.Linq;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -196,6 +198,46 @@ static class Kit {
  internal static void Apply(int screen,int style,int res,int hz){
     Snapshot();Configure(Bin,Game,style,res,hz);Save(Monitor,screen.ToString());
  }
+ internal static string[] Adapters(){
+    var list=new List<string>{"Any adapter   /   0.0.0.0"};
+    try{
+      foreach(var nic in NetworkInterface.GetAllNetworkInterfaces()){
+        if(nic.OperationalStatus!=OperationalStatus.Up||nic.NetworkInterfaceType==NetworkInterfaceType.Loopback)continue;
+        foreach(var addr in nic.GetIPProperties().UnicastAddresses){
+          if(addr.Address.AddressFamily!=AddressFamily.InterNetwork)continue;
+          string ip=addr.Address.ToString();
+          if(ip.StartsWith("169.254."))continue;
+          string name=nic.Name??"";
+          if(name.Length>28)name=name.Substring(0,25)+"...";
+          list.Add(name+"   /   "+ip);
+        }
+      }
+    }catch{}
+    return list.ToArray();
+ }
+ internal static string LinkValue(string key,string def){
+    if(!File.Exists(Ini))return def;
+    bool inLink=false;
+    foreach(string line in File.ReadLines(Ini)){
+      string t=line.Trim();
+      if(t.StartsWith("[")){inLink=t=="[Link]";continue;}
+      if(inLink&&t.StartsWith(key+"="))return t.Substring(key.Length+1);
+    }
+    return def;
+ }
+ internal static void SaveLink(string adapter,string bind,string peer,int port,string role){
+    var keep=new List<string>();
+    bool skip=false;
+    if(File.Exists(Ini))foreach(string line in File.ReadLines(Ini)){
+      string t=line.Trim();
+      if(t.StartsWith("["))skip=t=="[Link]";
+      if(!skip)keep.Add(line);
+    }
+    keep.Add("");keep.Add("[Link]");
+    keep.Add("adapter="+adapter);keep.Add("bind="+bind);keep.Add("peer="+peer);
+    keep.Add("port="+port);keep.Add("role="+role);keep.Add("timeout=8");keep.Add("delay=1");
+    Snapshot();Save(Ini,String.Join("\n",keep)+"\n");
+ }
  // Keep rollback copies on the same volume. Never clean a recovery directory
  // if a locked file prevents restoring it. The installer owns only game.lock paths.
  internal static void Commit(string work,string staging,string newBin,bool repair,int screen,ref bool keep){
@@ -302,6 +344,7 @@ static class Start {
      Directory.CreateDirectory(Kit.Data);
      Kit.Status=s=>{if(!s.StartsWith("Compiled ")&&!s.StartsWith("Linking "))Kit.Report(s);};
      if(args.Length==0&&Kit.Ready&&(Control.ModifierKeys&Keys.Shift)==0){Launch();return 0;}
+     if(args.Length>0&&args[0]=="--link"){Launch("--link");return 0;}
      if(args.Length==0||args[0]=="--setup"){Application.Run(new Setup());return 0;}
      switch(args[0]){
       case "--install": Kit.Install(args[1],args.Length>2?args[2]:null,0,2,2,60);break;
@@ -325,7 +368,7 @@ static class Start {
  internal static Dictionary<string,string> ScreenEnv(){
   return new Dictionary<string,string>{{"OR2_SCREEN",Kit.Number(Kit.Monitor,0).ToString()}};
  }
- internal static void Launch(){Kit.Graphics();Kit.Run(Kit.Menu,"",Kit.Data,ScreenEnv());}
+ internal static void Launch(string args=""){Kit.Graphics();Kit.Run(Kit.Menu,args,Kit.Data,ScreenEnv());}
  internal static string Test(){
   Kit.Graphics();
   string dir=Path.Combine(Kit.Data,"qaMenu");

@@ -63,18 +63,23 @@ static void sunset_drive(HDC d){
  }
  pause_fill(d,0,658,1280,62,RGB(10,13,39));pause_fill(d,0,658,1280,3,ICE);
 }
-enum { START, SPLIT, PROFILES, EDIT_NAME, STANDINGS };
+enum { START, SPLIT, PROFILES, EDIT_NAME, STANDINGS, LINK };
 static int sub,row,vertical,keyboard,pads,bad,custom,focus,bestFive;
+#include "../../../lindberghrecomp/src/runtime/or2_link.h"
+static LinkConfig linkCfg;
+static LinkAdapter linkAds[LINK_ADAPTER_MAX];
+static int linkAdCount,linkAd;
+static wchar_t peerEdit[16];
 static wchar_t entry[LETTERS+1];
 static int fresh;
 static const wchar_t alphabet[]=L"ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖ0123456789 ";
 static int rows(void){
- const int count[]={4,5,5,42,2};
+ const int count[]={5,5,5,42,2,7};
  return count[sub];
 }
-static int ry(int n){return sub==STANDINGS?484+n*74:204+n*(sub?76:88);}
-static int rh(void){return sub==START?72:62;}
-static int rw(int n){return sub==STANDINGS?623:sub==PROFILES?551:665-(ry(n)-204)*2/3;}
+static int ry(int n){return sub==STANDINGS?484+n*74:sub==START?176+n*72:sub==LINK?186+n*56:204+n*76;}
+static int rh(void){return sub==START?64:sub==LINK?48:62;}
+static int rw(int n){return sub==STANDINGS?623:sub==PROFILES?551:sub==LINK?700-(ry(n)-186)/5:665-(ry(n)-204)*2/3;}
 static int hit(int x,int y){
  if(sub==EDIT_NAME){
    if(x>=80&&x<580&&y>=287&&y<511)return (y-287)/56*10+(x-80)/50;
@@ -85,14 +90,27 @@ static int hit(int x,int y){
  return -1;
 }
 static void fit(HDC d,int x,int y,int sz,int width,COLORREF c,const wchar_t *s){
- SIZE m;
+ SIZE m;wchar_t clipped[96];
+ wcsncpy(clipped,s,95);clipped[95]=0;
  while(sz>14){
    HFONT f=CreateFontW(-sz,0,0,0,900,1,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
-   HFONT old=SelectObject(d,f);GetTextExtentPoint32W(d,s,wcslen(s),&m);
+   HFONT old=SelectObject(d,f);GetTextExtentPoint32W(d,clipped,wcslen(clipped),&m);
    SelectObject(d,old);DeleteObject(f);if(m.cx<=width)break;
    --sz;y+=sz%2;
  }
- label(d,x,y,sz,1,c,s);
+ HFONT f=CreateFontW(-sz,0,0,0,900,1,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
+ HFONT old=SelectObject(d,f);GetTextExtentPoint32W(d,clipped,wcslen(clipped),&m);
+ while(m.cx>width&&wcslen(clipped)>3){
+   size_t n=wcslen(clipped);clipped[n-1]=0;
+   if(n>4){clipped[n-2]=L'.';clipped[n-3]=L'.';clipped[n-4]=L'.';}
+   GetTextExtentPoint32W(d,clipped,wcslen(clipped),&m);
+ }
+ SelectObject(d,old);DeleteObject(f);
+ label(d,x,y,sz,1,c,clipped);
+}
+static void shortName(wchar_t *out,int max,const char *utf8){
+ MultiByteToWideChar(CP_UTF8,0,utf8&&*utf8?utf8:"Any adapter",-1,out,max);
+ if((int)wcslen(out)>28){out[25]=0;wcscat(out,L"...");}
 }
 #define SLATE RGB(38,44,87)
 static void panel(HDC d,int x,int y,int w,int h,COLORREF c){
@@ -196,7 +214,7 @@ static void draw(HDC d){
  if(sub==STANDINGS)results(d);
  else{
    label(d,82,33,19,0,ICE,L"S E G A    /    A R C A D E     •     S D X");
-   const wchar_t *h=sub==START?L"OutRun 2 SP":sub==SPLIT?L"Split Screen":sub==PROFILES?L"Driver Profiles":L"Driver name";
+   const wchar_t *h=sub==START?L"OutRun 2 SP":sub==SPLIT?L"Split Screen":sub==LINK?L"LAN Link":sub==PROFILES?L"Driver Profiles":L"Driver name";
    label(d,79,63,69,1,PINK,h);label(d,75,57,69,1,WHITE,h);
    if(sub==PROFILES||sub==EDIT_NAME)badgeCard(d);
    if(sub==EDIT_NAME)editCard(d);
@@ -208,26 +226,38 @@ static void draw(HDC d){
      fit(d,82,151,24,555,ICE,s);
    }
  }
- const wchar_t *mainNames[]={L"Single Player",L"Split Screen",L"Driver Profiles",L"Exit"};
+ const wchar_t *mainNames[]={L"Single Player",L"Split Screen",L"Link Mode",L"Driver Profiles",L"Exit"};
  const wchar_t *vsNames[]={L"Layout",L"Player 2",L"Single Race",L"Versus Cup",L"Back"};
+ const wchar_t *linkNames[]={L"Role",L"Adapter",L"Peer IP",L"UDP port",L"Delay",L"Start Link Mode",L"Back"};
  const wchar_t *profileNames[]={L"Player 1",L"Player 2",L"Rename driver",L"Road Records",L"Back"};
  const wchar_t *endNames[]={cup.done?L"Rematch":cup.winner<0?L"Replay round":L"Next race",L"Start menu"};
  for(int i=0;sub!=EDIT_NAME&&i<rows();i++){
     int y=ry(i),w=rw(i),h=rh(),on=i==row;
-    const wchar_t *name=sub==START?mainNames[i]:sub==SPLIT?vsNames[i]:sub==PROFILES?profileNames[i]:endNames[i];
+    const wchar_t *name=sub==START?mainNames[i]:sub==SPLIT?vsNames[i]:sub==LINK?linkNames[i]:sub==PROFILES?profileNames[i]:endNames[i];
     POINT b[]={{76,y},{w+16,y},{w-21,y+h},{42,y+h}};
     polyInk(d,b,4,on?GOLD:SLATE);
     if(on)for(int j=0;j<3;j++){
       int x=70-11*j;POINT z[]={{x,y},{x-7,y},{x-41,y+h},{x-34,y+h}};
       polyInk(d,z,4,j==0?PINK:j==1?RGB(255,153,43):ICE);
     }
-    label(d,96,y+10,sub?30:37,1,on?NAVY:WHITE,name);
+    label(d,96,y+(sub==LINK?8:10),sub==LINK?26:sub?30:37,1,on?NAVY:WHITE,name);
     const wchar_t *value=NULL;
     if(sub==SPLIT)value=i==0?(vertical?L"Vertical":L"Horizontal"):i==1?(keyboard?L"Keyboard":L"Gamepad"):i==3?(bestFive?L"Best of 5":L"Best of 3"):NULL;
     if(sub==PROFILES&&i<2)value=seat(i)->name;
+    wchar_t linkValue[80];
+    if(sub==LINK){
+      if(i==0)value=linkCfg.role==1?L"Host  /  P1":linkCfg.role==2?L"Join  /  P2":L"Auto";
+      else if(i==1){shortName(linkValue,80,linkAdCount?linkAds[linkAd].name:"Any adapter");value=linkValue;}
+      else if(i==2){MultiByteToWideChar(CP_UTF8,0,linkCfg.peer,-1,linkValue,80);value=linkValue;}
+      else if(i==3){swprintf(linkValue,80,L"%d",linkCfg.port);value=linkValue;}
+      else if(i==4){swprintf(linkValue,80,L"%d",linkCfg.delay);value=linkValue;}
+    }
     if(value){
       swprintf(s,128,L"<  %ls  >",value);
-      fit(d,sub==PROFILES?251:w-206,y+14,24,sub==PROFILES?260:184,on?NAVY:ICE,s);
+      int vx=sub==PROFILES?251:sub==LINK?(w>520?w-268:280):w-206;
+      int vw=sub==PROFILES?260:sub==LINK?(w-28-vx):184;
+      if(vw<80)vw=80;
+      fit(d,vx,y+(sub==LINK?10:14),sub==LINK?20:24,vw,on?NAVY:ICE,s);
     }else if(on)label(d,w-71,y+8,32,1,NAVY,L">");
  }
  if(sub==SPLIT){
@@ -249,13 +279,14 @@ static void draw(HDC d){
       swprintf(s,128,L"%u km/h",oldPeak);label(d,675,435,28,1,ICE,s);
     }else label(d,675,281,24,1,WHITE,L"No records yet");
  }
- const wchar_t *hint=sub==START?(row==2?L"Choose drivers and view records":row==3?L"Return to desktop":row?L"Two players   /   One screen":L"Classic arcade modes"):
+ const wchar_t *hint=sub==START?(row==3?L"Choose drivers and view records":row==4?L"Return to desktop":row==2?L"Two PCs on this LAN. Falls back to solo if needed.":row?L"Two players   /   One screen":L"Classic arcade modes"):
+   sub==LINK?(row==5?L"Connect, or continue in Single Player":row==2?L"Type the other cabinet IPv4 address":row==1?L"Pick the Ethernet or Wi-Fi adapter":L"Choose the adapter, role and peer"):
    sub==SPLIT?(row==3?L"← →   Best of 3 or 5     /     A   Start cup":row==2?L"One race with a rematch option":L"Choose the layout and controls"):
    sub==EDIT_NAME?L"Type a name or choose letters.  _   Space":
    sub==PROFILES?(row==3?L"Shared records are kept separately":L"← →   Select driver     /     A   Rename"):L"";
  if(bad)hint=keyboard?L"Connect a gamepad for Player 1.":L"Connect two pads or choose Keyboard.";
  if(saveFailed||readOnly)hint=readOnly?L"Profile file unreadable. Session only.":L"Save failed. Changes in memory only.";
- if(*hint)label(d,78,sub==STANDINGS?625:610,19,0,bad||readOnly||saveFailed?GOLD:ICE,hint);
+ if(*hint)fit(d,78,sub==STANDINGS?625:sub==LINK?612:610,19,1120,bad||readOnly||saveFailed?GOLD:ICE,hint);
  label(d,76,678,19,0,WHITE,sub==EDIT_NAME?L"Enter   Save      A   Select      X   Delete      Esc / B   Cancel":
    sub==STANDINGS?L"↑ ↓   Choose           Enter / A   Select           Esc / B   Start menu":sub?L"← →   Change           Enter / A   Select           Esc / B   Back":L"↑ ↓   Choose           Enter / A   Select           Esc / B   Exit");
  swprintf(s,128,L"%d  GAMEPAD%ls CONNECTED",pads,pads==1?L"":L"S");
@@ -299,7 +330,7 @@ static int choose(int key){
  }
  if(key=='Q'){
    if(!sub)return 0;
-   row=sub==PROFILES?2:1;sub=START;cup.show=0;return -1;
+   row=sub==PROFILES?3:sub==LINK?2:1;sub=START;cup.show=0;return -1;
  }
  if(key=='D'||key=='U')row=(row+rows()+(key=='D'?1:-1))%rows();
  if(sub==PROFILES&&row<2)focus=row;
@@ -307,7 +338,8 @@ static int choose(int key){
  if(sub==START){
    if(dir)return -1;
    if(row==0){again=0;newCup(0);return 1;}
-   if(row==3)return 0;
+   if(row==4)return 0;
+   if(row==2){sub=LINK;row=0;link_load("OutRun.ini",&linkCfg);linkAdCount=link_list_adapters(linkAds,LINK_ADAPTER_MAX);linkAd=0;for(int n=0;n<linkAdCount;n++)if(!strcmp(linkAds[n].ip,linkCfg.bind))linkAd=n;MultiByteToWideChar(CP_UTF8,0,linkCfg.peer,-1,peerEdit,16);return -1;}
    sub=row==1?SPLIT:PROFILES;row=focus=0;
  }else if(sub==PROFILES){
    if(row<2&&dir){
@@ -318,6 +350,14 @@ static int choose(int key){
      sub=EDIT_NAME;row=0;SDL_StartTextInput();
    }else if(key=='E'&&row==4){sub=START;row=2;}
    else if(key=='E'&&row==3)row=focus;
+ }else if(sub==LINK){
+   if(row==0)linkCfg.role=(linkCfg.role+3+(dir?dir:1))%3;
+   else if(row==1&&linkAdCount){linkAd=(linkAd+linkAdCount+(dir?dir:1))%linkAdCount;strncpy(linkCfg.adapter,linkAds[linkAd].name,LINK_NAME_MAX-1);strncpy(linkCfg.bind,linkAds[linkAd].ip,LINK_IP_MAX-1);}
+   else if(row==3){linkCfg.port+=(dir?dir:1);if(linkCfg.port<1024)linkCfg.port=1024;if(linkCfg.port>65535)linkCfg.port=65535;}
+   else if(row==4)linkCfg.delay=(linkCfg.delay+5+(dir?dir:1))%5;
+   else if(key=='E'&&row==6){sub=START;row=2;}
+   else if(key=='E'&&row==5){link_save("OutRun.ini",&linkCfg);again=0;newCup(0);return 3;}
+   else if(key=='E'&&row==2){SDL_StartTextInput();peerEdit[0]=0;}
  }else if(sub==SPLIT){
    if(row==0)vertical^=1;
    else if(row==1){keyboard^=1;custom=1;}
@@ -385,6 +425,11 @@ static int menu(void){
      if(MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,e.text.text,-1,chars,40))
        for(int i=0;chars[i];i++)addLetter(chars[i]);
      dirty=1;
+   }else if(e.type==SDL_TEXTINPUT&&sub==LINK){
+     for(const char *p=e.text.text;*p;p++)if((*p>='0'&&*p<='9')||*p=='.'){
+       size_t n=strlen(linkCfg.peer);if(n<15){linkCfg.peer[n]=*p;linkCfg.peer[n+1]=0;}
+     }
+     dirty=1;
    }else if(e.type==SDL_KEYDOWN&&!e.key.repeat){
      SDL_Keycode b=e.key.keysym.sym;
      k=b==SDLK_DOWN?'D':b==SDLK_UP?'U':b==SDLK_LEFT?'L':b==SDLK_RIGHT?'R':b==SDLK_RETURN||b==SDLK_KP_ENTER||b==SDLK_SPACE?'E':b==SDLK_ESCAPE?'Q':0;
@@ -393,6 +438,7 @@ static int menu(void){
        if(b==SDLK_SPACE)k=0;
        if(b==SDLK_RETURN||b==SDLK_KP_ENTER)k='S';
      }
+     if(sub==LINK&&b==SDLK_BACKSPACE){size_t n=strlen(linkCfg.peer);if(n)linkCfg.peer[n-1]=0;k=0;dirty=1;}
    }else if(e.type==SDL_CONTROLLERBUTTONDOWN&&SDL_GetTicks()-opened>220){
      int b=e.cbutton.button;
      k=b==SDL_CONTROLLER_BUTTON_DPAD_DOWN?'D':b==SDL_CONTROLLER_BUTTON_DPAD_UP?'U':b==SDL_CONTROLLER_BUTTON_DPAD_LEFT?'L':b==SDL_CONTROLLER_BUTTON_DPAD_RIGHT?'R':b==SDL_CONTROLLER_BUTTON_A||b==SDL_CONTROLLER_BUTTON_START?'E':b==SDL_CONTROLLER_BUTTON_B?'Q':b==SDL_CONTROLLER_BUTTON_X?'X':0;

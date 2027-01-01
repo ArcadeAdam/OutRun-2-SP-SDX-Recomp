@@ -143,6 +143,7 @@ int  rideboard_read(unsigned char *p, unsigned n);
 int  rideboard_write(const unsigned char *p, unsigned n);
 void rideboard_flush(void);
 void rideboard_close(void);
+int driveboard_is(int fd);
 void hle_register_libc3(void);
 void hle_register_pthread(void);
 void hle_register_window(void);

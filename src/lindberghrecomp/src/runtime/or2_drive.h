@@ -4,7 +4,8 @@
 static int testResult, rumbling=-1,triggerSlot=-1;
 static int driver_id(void){return rd32(GVA(0x08670fe0))==1;}
 static int pad_slot(int seat){
- if(split_id)return split_id-1;
+ if(SPLIT_LOCAL)return split_id-1;
+ if(lan_link)return g_pad[0]?0:1;
  if(!g_pad[0])return 1;
  return !current.shared && g_pad[1] && seat;
 }
@@ -64,7 +65,7 @@ static void drive_effects(void){
  float rt=h[4]*.1f*(.15f*gas*texture+.74f*change+.38f*slide+.38f*impact);
  if(getenv("OR2_PROBE")&&(g_frame%180==0||changed||drop>6))
   fprintf(stderr,"[drive] f%u pad%d gear%d shift%d drift%d surface%u/%u hit%.2f motors %.2f %.2f triggers %.2f %.2f\n",g_frame,slot+1,gear,changed,drift,left,right,hit,low,high,lt,rt);
- if(!g_pad[slot]||(!split_id&&!(SDL_GetWindowFlags(g_win.win)&SDL_WINDOW_INPUT_FOCUS))||
+ if(!g_pad[slot]||(!SPLIT_LOCAL&&!(SDL_GetWindowFlags(g_win.win)&SDL_WINDOW_INPUT_FOCUS))||
     low+high+lt+rt<.012f){stop_motors();return;}
  Uint32 now=SDL_GetTicks();
  if(changed||!next||SDL_TICKS_PASSED(now,next)){

@@ -25,7 +25,7 @@ static GLuint coastProgram(int pass){
   "resolved=vec4(rgb,texture(lightMap,uv).a);motionScene=resolved;}";
  int smaa=pass>=3&&pass<=5;
  const char *version=pass==10?"#version 420 compatibility\n":"#version 330 compatibility\n";
- if(pass==2&&split_id&&current.refresh&&GLEW_VERSION_4_2&&
+ if(pass==2&&SPLIT_LOCAL&&current.refresh&&GLEW_VERSION_4_2&&
     ((or2_w==3840&&or2_h==1080)||(or2_w==1920&&or2_h==2160)))
   version="#version 420 compatibility\n#define OR2_GATHER_DEPTH 1\n";
  const char *vs="out vec2 uv;void main(){gl_Position=gl_Vertex;uv=gl_Vertex.xy*.5+.5;}";
@@ -117,7 +117,7 @@ static void coastBind(int unit,int id){
    The final resolve writes to the game FBO, so never bind it there. */
 static GLuint coastDepth,coastNearest;
 static GLuint sceneDepth(void){
- if(!split_id||!GLEW_VERSION_4_5)return 0;
+ if(!SPLIT_LOCAL||!GLEW_VERSION_4_5)return 0;
  GLint name=0,level=0,type=0,bits=0,w=0,h=0;
  glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&name);
  glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL,&level);
