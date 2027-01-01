@@ -45,6 +45,7 @@
 #endif
 
 #include "lindbergh_rt.h"
+#include "or2_ffb.h"
 
 /* ---- memory ----
  *
@@ -1292,6 +1293,7 @@ static int host_device_refused(const char *path)
 static void h_open(CPU *c)
 {
     int fd = rideboard_open(ASTR(0));
+    if (fd < 0) fd = driveboard_open(ASTR(0));
     if (fd < 0 && host_device_refused(ASTR(0))) {
         if (g_guest_errno) *g_guest_errno = 2;     /* ENOENT: no such device here */
         if (getenv("LINDBERGH_OPENS"))
@@ -1317,16 +1319,19 @@ static void h_open(CPU *c)
 static void h_close(CPU *c)
 {
     if (rideboard_is(AI32(0))) { rideboard_close(); RET(0); return; }
+    if (driveboard_is(AI32(0))) { driveboard_close(); RET(0); return; }
     RET(_close(AI32(0)));
 }
 static void h_read(CPU *c)
 {
     if (rideboard_is(AI32(0))) { RET(rideboard_read(APTR(1), A32(2))); return; }
+    if (driveboard_is(AI32(0))) { RET(driveboard_read(APTR(1), A32(2))); return; }
     RET(_read(AI32(0), APTR(1), A32(2)));
 }
 static void h_write(CPU *c)
 {
     if (rideboard_is(AI32(0))) { RET(rideboard_write(APTR(1), A32(2))); return; }
+    if (driveboard_is(AI32(0))) { RET(driveboard_write(APTR(1), A32(2))); return; }
     RET(_write(AI32(0), APTR(1), A32(2)));
 }
 static void h_lseek(CPU *c) { RET(_lseek(AI32(0), (long)AI32(1), AI32(2))); }

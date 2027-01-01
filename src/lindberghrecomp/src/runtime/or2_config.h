@@ -1,4 +1,5 @@
 /* OutRun settings. UI works on draft, commit on Apply. */
+#include "or2_ffb.h"
 enum { PAD_PREV=8, PAD_NEXT, PAD_COUNT };
 typedef struct {
  int resolution,bloom,sun,aa,af,stick,dead;
@@ -14,7 +15,7 @@ typedef struct {
  int lens[3];
  int chrono[3]; /* retain PB, ghost opacity, split notices */
 } ORSettings;
-enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,LINK};
+enum {HOME,VIDEO,KEYS,PAD,QUIT_GAME,RELOAD,FEEDBACK,TUBE,RADIO,ARCADE,MIXER,RECORDS,COAST,ADVANCED,PERFORMANCE,DETAIL,RESCUE,LENS,TIME_TRIAL,LINK,WHEEL};
 static const int widths[]={1280,1600,1920,2560,3200,3840,2560,3440,3840,3840,5120};
 static const int heights[]={720,900,1080,1440,1800,2160,1080,1440,1600,1080,1440};
 enum {RES_COUNT=sizeof widths/sizeof *widths};
@@ -104,6 +105,7 @@ void or2_load(void){
  snprintf(cfg,sizeof cfg,"%s\\..\\%s",exe,getenv("OR2_PROBE")&&getenv("OR2_QA_CFG")?"qaMenu\\test.ini":"OutRun.ini");
  split_open();radioScan();current=defaults;
  link_load(cfg,&currentLink);draftLink=currentLink;linkAdCount=link_list_adapters(linkAds,LINK_ADAPTER_MAX);
+ wheel_load(cfg,&currentWheel);draftWheel=currentWheel;
  FILE *f=fopen(cfg,"r");
  portable_profile_invalid=!f;
  if(f){
@@ -200,6 +202,7 @@ static int commit_settings(void){
  int ok=!ferror(f);if(fclose(f)!=0)ok=0;
  if(!ok||!MoveFileExA(temp,cfg,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){DeleteFileA(temp);return 0;}
  {LinkConfig keep;link_load(cfg,&keep);link_save(cfg,&keep);}
+ currentWheel=draftWheel;wheel_save(cfg,&currentWheel);
  current=draft;or2_params();
  if(pair){
   LONG h=current.force|(current.vibration<<4);

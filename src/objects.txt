@@ -29,6 +29,7 @@ lindberghrecomp/src/runtime/hle_vidmode.c
 lindberghrecomp/src/runtime/hle_zlib.c
 lindberghrecomp/src/runtime/host_sdl.c
 lindberghrecomp/src/runtime/or2_link.c
+lindberghrecomp/src/runtime/or2_ffb.c
 lindberghrecomp/src/runtime/host_settings.c
 lindberghrecomp/src/runtime/hud_widen.c
 lindberghrecomp/src/runtime/nn_culling.c

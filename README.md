@@ -63,3 +63,14 @@ Two Windows PCs on the same home LAN can race as linked cabinets. Each PC runs o
 If the peer is missing, the handshake times out (default 8 seconds) and that cabinet continues as normal Single Player. If the peer drops mid-race, the local player can keep driving; the remote car holds its last received state. Single Player and Split Screen are unchanged when Link Mode is not selected.
 
 Link settings are stored in `Local/OutRun.ini` under `[Link]`: `adapter`, `bind`, `peer`, `port`, `role`, `timeout`, `delay`. The pause menu **Arcade settings → LAN link** can change the adapter for the next launch.
+
+## Wheel force feedback
+
+MOZA and other DirectInput wheels can take force from the original cabinet drive-board commands. Gamepad rumble is unchanged and stays on the controller path.
+
+1. In MOZA Pit House, leave the wheel in its normal DirectInput mode. Set game force feedback strength near 100%, and turn off extra Pit House centering or damper so the game effects are not doubled. Start with a moderate maximum torque until the wheel feels safe.
+2. Pause, open **Drivers & feedback → Wheel force feedback**. Turn feedback on, pick the wheel if more than one force-feedback device is connected, and use **Test wheel**.
+3. Overall strength, constant force, spring, damper, rumble, invert, and minimum force are saved in `Local/OutRun.ini` under `[Wheel]`.
+4. Leave **Diagnostic log** on for the first hardware session. The game writes raw drive-board packets and the effect values to `Local/ffb.log`.
+
+Feedback stops on pause, menu, focus loss, and exit. Each cabinet or split-screen seat drives its own wheel. If the log shows no drive-board packets, the game did not open the serial port on that run; keep the log and the wheel selection for the next check.

@@ -42,11 +42,12 @@ static int canReturn,returnChoice,canRetry,quitRow;
 static int or_count(void){
  if(page==TIME_TRIAL)return 8;
  if(page==LINK)return 7;
+ if(page==WHEEL)return 13;
  if(page==HOME)return (SPLIT_LOCAL?8:14)+canReturn+canRetry;
- const int rows[]={11,10,11,PAD_COUNT+4,2,2,12,4,4,8,8,7,16,7,4,7,0,6};return rows[page];
+ const int rows[]={11,10,11,PAD_COUNT+4,2,2,13,4,4,8,8,7,16,7,4,7,0,6};return rows[page];
 }
-static int or_step(void){return page==TIME_TRIAL?32:SPLIT_LOCAL&&page==HOME?41:page==MIXER?49:page==KEYS?36:page==PAD?29:page==COAST?26:page==VIDEO?39:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?33:72;}
-static int or_top(void){return page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:SPLIT_LOCAL&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
+static int or_step(void){return page==WHEEL?30:page==FEEDBACK?30:page==TIME_TRIAL?32:SPLIT_LOCAL&&page==HOME?41:page==MIXER?49:page==KEYS?36:page==PAD?29:page==COAST?26:page==VIDEO?39:page==HOME?(or_count()==16?25:or_count()==15?27:or_count()==14?29:or_count()==13?31:or_count()==12?33:36):page>=ARCADE?55:page==FEEDBACK?33:72;}
+static int or_top(void){return page==WHEEL?128:page==TIME_TRIAL?296:page==PERFORMANCE?345:page==COAST?134:SPLIT_LOCAL&&page==HOME?182:page==RADIO?237:page==HOME?148:(page==QUIT_GAME||page==RELOAD)?208:page>=FEEDBACK?148:148;}
 static int or_hit(int x,int y,int *dir){
  int w,h;SDL_GetWindowSize(g_win.win,&w,&h);
  float scale=fminf(w/960.f,h/650.f);if(scale<=0)return -1;
@@ -62,7 +63,7 @@ static const wchar_t *or_label(int i,wchar_t *v){
  {L"Steer left",L"Steer right",L"Accelerate",L"Brake",L"Insert coin",L"Start",L"Shift up",L"Shift down",L"View",L"Restore defaults",L"Apply settings"},
  {L"Steering",L"Steering dead zone",L"Accelerate",L"Brake",L"Insert coin",L"Arcade start",L"Extra pause button",L"View",L"Shift up",L"Shift down",L"Previous track",L"Next track",L"Restore defaults",L"Apply settings"},
  {L"Go back",L"Yes, exit game"},{L"On next launch",L"Restart now"},
- {L"Driver change",L"Steering force",L"Vibration master",L"Gear shift",L"Drift",L"Collision",L"Road surface",L"Impulse triggers",L"Test vibration",L"Test triggers",L"Restore defaults",L"Apply settings"},
+ {L"Driver change",L"Steering force",L"Vibration master",L"Gear shift",L"Drift",L"Collision",L"Road surface",L"Impulse triggers",L"Test vibration",L"Test triggers",L"Wheel force feedback",L"Restore defaults",L"Apply settings"},
  {L"Display profile",L"Intensity",L"Restore defaults",L"Apply settings"},
  {L"Select track",L"Jump to Custom Radio",L"Play & resume",L"Stop music & resume"},
  {L"Free play",L"Difficulty",L"Starting time",L"Cabinet region",L"Motion notice",L"LAN link",L"Restore defaults",L"Apply settings"},
@@ -94,6 +95,20 @@ static const wchar_t *or_label(int i,wchar_t *v){
   const wchar_t *keys[]={L"Extended draw distance",L"High quality LOD",L"Depth precision",L"Transparency AA",L"Enhanced particles",L"Restore defaults",L"Apply settings"};
   const wchar_t *values[][3]={{L"Original",L"Extended",L"Far"},{L"Original",L"High",L"Ultra"},{L"Original",L"2x",L"4x"},{L"Off",L"Light",L"Strong"},{L"Original",L"Enhanced",L"High"}};
   if(i<5)wcscpy(v,values[i][draft.detail[i]]);
+  return keys[i];
+ }
+ if(page==WHEEL){
+  const wchar_t *keys[]={L"Wheel force feedback",L"Wheel device",L"Overall strength",L"Constant force",L"Spring / centering",L"Damper",L"Rumble",L"Invert force",L"Minimum force",L"Test wheel",L"Diagnostic log",L"Restore defaults",L"Apply settings"};
+  if(i==0)wcscpy(v,draftWheel.enable?L"On":L"Off");
+  if(i==1){
+   int n=wheel_device_count(),at=wheel_device_index(draftWheel.device);
+   if(!n)wcscpy(v,L"No FFB wheel");
+   else swprintf(v,64,L"%hs",wheel_device_name(at<0?0:at));
+  }
+  if(i>=2&&i<=6){int *n[]={&draftWheel.strength,&draftWheel.constant,&draftWheel.spring,&draftWheel.damper,&draftWheel.rumble};swprintf(v,64,L"%d%%",*n[i-2]);}
+  if(i==7)wcscpy(v,draftWheel.invert?L"On":L"Off");
+  if(i==8)swprintf(v,64,L"%d%%",draftWheel.minforce);
+  if(i==10)wcscpy(v,draftWheel.log?L"On":L"Off");
   return keys[i];
  }
  if(page==ADVANCED){
@@ -225,7 +240,7 @@ static void bandValue(HDC dc,HFONT item,int y,const wchar_t *text,COLORREF color
 }
 static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  if(page==TIME_TRIAL){taPanel(dc,title,item,hint);return;}
- const wchar_t *titles[]={L"Pit stop",L"Graphics",L"Keyboard",L"Controller",L"Exit to desktop?",L"Settings saved",L"Drivers & feedback",L"CRT shaders",L"Jukebox",L"Arcade settings",L"Audio mixer",L"Road records",L"Deluxe graphics",L"Advanced graphics",L"Performance",L"Scene detail",L"Controller rescue",L"Dynamic Camera",L"Time Attack",L"LAN link"};
+ const wchar_t *titles[]={L"Pit stop",L"Graphics",L"Keyboard",L"Controller",L"Exit to desktop?",L"Settings saved",L"Drivers & feedback",L"CRT shaders",L"Jukebox",L"Arcade settings",L"Audio mixer",L"Road records",L"Deluxe graphics",L"Advanced graphics",L"Performance",L"Scene detail",L"Controller rescue",L"Dynamic Camera",L"Time Attack",L"LAN link",L"Wheel force feedback"};
  if(returnChoice==2)titles[QUIT_GAME]=L"Restart Race?";
  else if(returnChoice)titles[QUIT_GAME]=L"Back to Start Menu?";
  if(SPLIT_LOCAL&&page==HOME)titles[HOME]=L"Versus pit stop";
@@ -254,6 +269,8 @@ static void or_draw(HDC dc,HFONT title,HFONT item,HFONT hint){
  if(page==TUBE)pause_text(dc,hint,34,98,L"Applied on resume",ice);
  if(page==ARCADE)pause_text(dc,hint,34,98,row==0||row==3?L"Restart for free play or region":row==4?L"BEFORE YOU START    /    Motion notice":row==5?L"Choose the adapter used for cabinet link":L"Race settings apply next run",ice);
  if(page==LINK)pause_text(dc,hint,34,98,row==1?L"Left / right chooses the LAN adapter":L"Saved for the next Link Mode launch",ice);
+ if(page==WHEEL)pause_text(dc,hint,34,98,row==9?L"Short left and right pulse":L"DirectInput wheel    /    Gamepad rumble stays separate",ice);
+ if(page==FEEDBACK&&row==10)pause_text(dc,hint,34,98,L"Open wheel force feedback",ice);
  if(page==MIXER)pause_text(dc,hint,34,98,row==5?L"Time to full steering lock":L"Applied on resume",ice);
  if(page==RECORDS)pause_text(dc,hint,34,98,recordError?L"Cannot save local records":L"Local bests    /    All difficulties",recordError?gold:ice);
  if(SPLIT_LOCAL&&page==HOME){

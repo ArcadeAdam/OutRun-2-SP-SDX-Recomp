@@ -527,6 +527,8 @@ void lindbergh_todo(uint32_t va, const char *text)
  * process at once. */
 void host_quit(void)
 {
+    extern void wheel_ffb_stop(void);
+    wheel_ffb_stop();
 #ifdef __ANDROID__
     fprintf(stderr, "[exit] quitting\n");
     fflush(NULL);

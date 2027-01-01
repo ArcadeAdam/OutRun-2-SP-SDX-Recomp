@@ -1143,6 +1143,7 @@ static void pump(void)
                 if(pair)InterlockedExchange(&pair->keys[split_id-1],0);
                 host_mouse_shake(0);
                 fprintf(stderr, "[window] focus lost\n");
+                wheel_ffb_stop();
                 if (settings()->raw_mouse && g_relative_mode) {
                     SDL_SetRelativeMouseMode(SDL_FALSE);
                 }
@@ -1463,6 +1464,7 @@ int host_window_open(const char *title)
        int ax,ay,aw,ah;SDL_GetWindowPosition(g_win.win,&ax,&ay);SDL_GetWindowSize(g_win.win,&aw,&ah);
        fprintf(stderr,"[split-layout] P%d x%d y%d %dx%d\n",split_id,ax,ay,aw,ah);
     }else if(lan_link)fprintf(stderr,"[link] fullscreen cabinet %d\n",split_id);
+    wheel_ffb_start();
     hc_init();
     if (!hidden) SDL_RaiseWindow(g_win.win);
     /* The desktop game draws its own configurable sight. Keep the OS cursor
@@ -2599,7 +2601,7 @@ static int hotd4_pause_loop(int w, int h)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDrawBuffer(GL_BACK);
     pause_texture_setup(menu.panel);
-    stop_motors();testResult=0;
+    stop_motors();wheel_ffb_stop();testResult=0;
     int entryTAA=0;
     canRetry=inRace()&&(!pair||lan_link||link_dropped()||pair->racing[2-split_id]);canReturn=getenv("OR2_LAUNCHED")!=NULL;returnChoice=0;
     if(!SPLIT_LOCAL){load_book();save_book();}draft=current;page=lostPads()?RESCUE:HOME;row=orListen=saveError=0;
@@ -2721,6 +2723,23 @@ static int hotd4_pause_loop(int w, int h)
                 quitRow=row;page=TIME_TRIAL;draft=current;row=taStage=taDelete=0;taScan();
             }else if(page==HOME&&select&&row==or_count()-2-canReturn){
                 quitRow=row;page=LENS;draft=current;row=0;
+            }else if(page==WHEEL){
+                int d=delta?delta:1;
+                if(back){draftWheel=currentWheel;page=FEEDBACK;row=10;}
+                else if(select&&row==or_count()-1){stop_motors();if(!commit_settings())saveError=1;else{page=HOME;row=0;}}
+                else if(select&&row==or_count()-2)wheel_defaults(&draftWheel);
+                else if(row==0)draftWheel.enable^=1;
+                else if(row==1&&wheel_device_count()){
+                 int at=wheel_device_index(draftWheel.device);if(at<0)at=0;
+                 at=(at+wheel_device_count()+(delta?delta:1))%wheel_device_count();
+                 snprintf(draftWheel.device,sizeof draftWheel.device,"%s",wheel_device_name(at));
+                }else if(row>=2&&row<=6){
+                 int *n[]={&draftWheel.strength,&draftWheel.constant,&draftWheel.spring,&draftWheel.damper,&draftWheel.rumble};
+                 *n[row-2]=(*n[row-2]+100+d*5)%105;if(*n[row-2]>100)*n[row-2]=d>0?0:100;
+                }else if(row==7)draftWheel.invert^=1;
+                else if(row==8){draftWheel.minforce=(draftWheel.minforce+21+d)%21;}
+                else if(row==9&&select){currentWheel=draftWheel;testResult=wheel_ffb_test()?1:2;}
+                else if(row==10)draftWheel.log^=1;
             }else if(page==LINK){
                 int d=delta?delta:1;
                 if(back){draftLink=currentLink;page=ARCADE;row=quitRow;}
@@ -2776,6 +2795,7 @@ static int hotd4_pause_loop(int w, int h)
             }else if(back){
                 if(page==HOME)break;
                 if(page==LINK){draftLink=currentLink;page=ARCADE;row=quitRow;}
+                else if(page==WHEEL){draftWheel=currentWheel;page=FEEDBACK;row=10;}
                 else {row=(page==QUIT_GAME||page==COAST||SPLIT_LOCAL)?quitRow:canRetry+(page>=ARCADE?page-ARCADE+7:page==RADIO?6:page==RELOAD?1:page==FEEDBACK?4:page==TUBE?5:page);stop_motors();page=HOME;draft=current;}
             }else if(page==HOME){
                 if(select){if(!row)break;quitRow=row;row-=canRetry;returnChoice=canReturn&&row==13;page=row==4?FEEDBACK:row==5?TUBE:row==6?RADIO:row>=10?QUIT_GAME:row>=7?ARCADE+row-7:row;if(page==RADIO){int now=radioLive();radioTrack=now>=0?now:0;}row=0;draft=current;testResult=0;}
@@ -2848,6 +2868,7 @@ static int hotd4_pause_loop(int w, int h)
                     if(row==1)draft.force=(draft.force+11+d)%11;
                     if(row==2)draft.vibration=(draft.vibration+11+d)%11;
                     if(row>=3&&row<=7)draft.haptic[row-3]=(draft.haptic[row-3]+11+d)%11;
+                    if(row==10&&select){quitRow=row;page=WHEEL;row=0;draftWheel=currentWheel;}
                     if((row==8||row==9)&&select){
                      stop_motors();
                      int slot=pad_slot(driver_id());
@@ -2869,7 +2890,7 @@ static int hotd4_pause_loop(int w, int h)
         }
 
 
-        stop_motors();photo_stop_drag(&menu);
+        stop_motors();wheel_ffb_stop();photo_stop_drag(&menu);
         raw_suspended=0;raw_release();
         host_guest_clock_pause(0);
         fprintf(stderr, "[pause] closed at frame %u (action %d)\n", g_frame, action);
@@ -2947,7 +2968,8 @@ static void frame_gl(void *arg)
     sceneUpdate();radioTick();or2_sink_poll(0);
     if(getenv("OR2_PROBE")&&g_frame%300==0)fprintf(stderr,"[arcade-test] frame %u mode %u region %u credit %u timer %u score %u speed %u\n",g_frame,rd32(GVA(0x8303cf4)),rd32(GVA(0x826a9fc)),rd8(GVA(0x89498df)),rd32(GVA(0x830b748)),scorePeak,book.peak);
     if(course_loading())coastPrepare();
-    if(lostPads()||g_pause_requested)stop_motors();else drive_effects();
+    if(lan_link&&link_dropped()){static int linkCut;if(!linkCut){wheel_ffb_stop();linkCut=1;}}
+    if(lostPads()||g_pause_requested){stop_motors();wheel_ffb_stop();}else {drive_effects();if(currentWheel.enable&&(SDL_GetWindowFlags(g_win.win)&SDL_WINDOW_INPUT_FOCUS))wheel_ffb_tick();else wheel_ffb_stop();}
     flowInterpose();
     if(bootDisplay==1||or2_target||activeRes>=6||current.aa||(current.crt&&current.intensity)||or2_w!=or2_display_w||or2_h!=or2_display_h)drawOutput(0);
     if(getenv("OR2_PROBE")&&g_frame%90==0&&rd32(GVA(0x8303cf4))==13)

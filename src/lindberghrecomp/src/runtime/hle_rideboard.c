@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "lindbergh_rt.h"
+#include "or2_ffb.h"
 
 #define RIDE_FD 0x7D00          /* a descriptor nothing else hands out */
 
@@ -166,15 +167,15 @@ void rideboard_close(void) { g_open = 0; }
 /* The termios calls the game makes on the port. Only the board has a port. */
 static void h_tcgetattr(CPU *c)
 {
-    if (!rideboard_is((int)A32(0))) { RET(-1); return; }
+    if (!rideboard_is((int)A32(0)) && !driveboard_is((int)A32(0))) { RET(-1); return; }
     if (A32(1)) memset(APTR(1), 0, 60);     /* struct termios on i386 Linux */
     RET(0);
 }
-static void h_tcsetattr(CPU *c) { RET(rideboard_is((int)A32(0)) ? 0 : -1); }
+static void h_tcsetattr(CPU *c) { RET(rideboard_is((int)A32(0)) || driveboard_is((int)A32(0)) ? 0 : -1); }
 static void h_tcflush(CPU *c)
 {
-    if (!rideboard_is((int)A32(0))) { RET(-1); return; }
-    rideboard_flush();
+    if (!rideboard_is((int)A32(0)) && !driveboard_is((int)A32(0))) { RET(-1); return; }
+    if (rideboard_is((int)A32(0))) rideboard_flush();
     RET(0);
 }
 

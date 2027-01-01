@@ -45,7 +45,7 @@ Choose **4K** or **ultrawide**. In 4K split-screen, both players share one 3840 
 
 - **Custom Radio** — Drop FLAC or WAV files into `Local/Custom Radio`. Tap **LB / RB** to change tracks mid-drift and see the song title. Mix music, engine, voices and effects separately.
 - **Dynamic Camera** — Set how much the view widens at speed and how the camera follows you through corners.
-- **Controls** — Remap buttons and keys, set steering sensitivity and dead zones, and dial in controller vibration for road feel, drifts, impacts and gear changes.
+- **Controls** — Remap buttons and keys, set steering sensitivity and dead zones, and dial in controller vibration for road feel, drifts, impacts and gear changes. DirectInput wheels can use the cabinet drive-board force feedback from **Drivers & feedback**.
 - **Arcade settings** — Set the difficulty and starting time, choose the cabinet region and switch on Free Play.
 
 ## Start a race
